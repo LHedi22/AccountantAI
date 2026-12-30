@@ -39,7 +39,7 @@ class Supplier:
     tax_id: str
     trade: str
     layout: str                 # which page design render.py uses
-    withholding_kind: str | None = "supplier_20"   # None: rent or fees, whose rate core/money_rules.py does not hold yet
+    withholding_kind: str | None = "supplier_20"   # None: rent or fees, and the accountant has not said which rate applies
     vat_19: str = "vat.standard"                   # the rule that governs this supplier's 19% lines
     arabic: str = ""
 

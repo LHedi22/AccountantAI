@@ -20,6 +20,7 @@ function Progress({ steps }: { steps: Invoice["steps"] }) {
     ["Ouverture", steps?.open],
     ["Lecture A", steps?.read_a],
     ["Lecture B", steps?.read_b],
+    ...(steps?.interpret ? [["Interprétation", steps.interpret] as const] : []), // only when past purchases do not settle the account
     ["Contrôles", steps?.check],
   ] as const;
   return (

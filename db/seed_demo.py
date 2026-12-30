@@ -1,4 +1,4 @@
-"""Creates the invented demo firm, its two users and three companies. Run: python -m db.seed_demo
+"""Creates the invented demo firm, its two users and three companies, with the dated tax rates. Run: python -m db.seed_demo
 
 Safe to run again: it adds what is missing and resets both demo passwords to DEMO_PASSWORD.
 DEMO_REFERENCE names the file with each company's accounts, known suppliers and past purchases.
@@ -8,8 +8,10 @@ import os
 from pathlib import Path
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from api.passwords import hash_password, matches
+from core.money_rules import AMOUNTS, RULES
 
 FIRM = "Cabinet Démo"
 USERS = [("responsable@demo.example", "Responsable Démo", "owner"),
@@ -43,8 +45,19 @@ def seed(url: str, password: str, reference: Path | None = None) -> None:
             for role, user in users.items():
                 if role == "owner" or tax_id in ASSISTANT_SEES:
                     c.execute("INSERT INTO company_access VALUES (%s,%s,%s) ON CONFLICT DO NOTHING", (firm, company, user))
+        _rules(c, users["owner"])
         if reference:
             _known(c, firm, json.loads(reference.read_text(encoding="utf-8")))
+
+
+def _rules(c: psycopg.Connection, user) -> None:
+    """Demo rates, marked as approved so that the demo can run. No professional has confirmed them yet."""
+    for r in RULES:
+        c.execute("""INSERT INTO tax_rule (code, date_basis, params, valid, source_ref, status, proposed_by, approved_by)
+            SELECT %(code)s, %(basis)s, %(params)s, daterange(%(start)s, %(end)s), %(source)s, 'active', %(user)s, %(user)s
+            WHERE NOT EXISTS (SELECT 1 FROM tax_rule WHERE code=%(code)s AND lower(valid)=%(start)s)""",
+            {"code": r.code, "basis": "payment_date" if r.code.startswith("wht.") else "invoice_date", "start": r.start, "end": r.end,
+             "params": Jsonb({"millimes" if r.code in AMOUNTS else "bp": r.value}), "source": r.source, "user": user})
 
 
 def _known(c: psycopg.Connection, firm, known: dict) -> None:

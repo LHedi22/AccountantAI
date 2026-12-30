@@ -13,17 +13,19 @@ from PIL import Image
 import storage
 from api.main import create_app
 from api.settings import Settings
+from core.money_rules import RULES
 from db.seed_demo import seed
 from evaluation.demo import build
 from evaluation.readers.report import ANSWERS
 from evaluation.readers.run import FILES, READINGS
+from workers.llm_gateway import NotAvailable
 from workers.readers import fields
 from workers.readers.reader_a import ReaderDown
 from workers.readers.shapes import Line, Reading
 from workers.workflow import Worker, clock
 
 PASSWORD = "a long demo password"
-STEPS = ["open", "read_a", "read_b", "check"]
+STEPS = ["open", "read_a", "read_b", "interpret", "check"]
 BY_SHA = {a["sha256"]: f for f, a in ANSWERS.items()}
 
 
@@ -41,6 +43,12 @@ def down(path):
     raise ReaderDown("not running")
 
 
+def understands(texts, order):
+    """Stands in for the LLM, whose own answers are measured by evaluation/interpreter.py."""
+    rows = [("maintenance", "Entretien clim") if "Entretien clim" in t else ("not_sure", "") for t in texts]
+    return json.dumps({"lines": [{"line": n, "nature": nature, "quote": q} for n, (nature, q) in enumerate(rows, 1)]})
+
+
 class Office:
     """One database, one API and one worker, used by one person."""
     def __init__(self, admin_url, logins, files):
@@ -49,7 +57,8 @@ class Office:
         self.app = create_app(Settings(logins["api"].replace("postgresql://", "postgresql+psycopg://"), (), False, files))
         self.owner, self.assistant = (self.client(f"{n}@demo.example") for n in ("responsable", "assistant"))
         self.companies = {c["tax_id"]: c["id"] for c in self.owner.get("/v1/companies").json()}
-        self.worker = Worker(logins["worker"], files, {"read_a": kept("a"), "read_b": kept("b")}, clock("2027-01-20"), delays=(0, 0, 0))
+        self.worker = Worker(logins["worker"], files, {"read_a": kept("a"), "read_b": kept("b")}, clock("2027-01-20"), delays=(0, 0, 0),
+                             interpreter=understands, model="test")
 
     def client(self, email):
         c = TestClient(self.app)
@@ -83,7 +92,8 @@ class Office:
             return r.fetchall() if r.description else None
 
     def clean(self):
-        self.sql("TRUNCATE workflow_job, field_reading, invoice, document CASCADE")
+        self.worker.interpreter = understands
+        self.sql("TRUNCATE proposal, workflow_job, field_reading, invoice, document CASCADE")
         self.worker.readers = {"read_a": kept("a"), "read_b": kept("b")}
 
 
@@ -124,7 +134,12 @@ def test_each_demo_invoice_ends_as_written_in_the_answers(results, file):
         assert got[k] in (None, answer["fields"][k]), k
         assert got[k] is not None or got["state"] != "ready"
     if want["state"] == "ready":
-        assert (got["account"], got["account_from"]) == (want["account"], {"history": "history", "nature": "words"}[want["account_from"]])
+        assert (got["account"], got["account_from"]) == (want["account"], want["account_from"])
+        entry = [{k: l[k] for k in ("account", "debit", "credit")} for l in got["proposal"]["lines"]]
+        assert entry == want["entry"] and all(l["label"] for l in got["proposal"]["lines"])
+        assert {k: v for k, v in got["proposal"]["withholding"].items() if k in ("decided_by", "amount")} == want["withholding"]
+    else:
+        assert got["proposal"] is None
     assert got["steps"].get("check", "none") == ("none" if want["reasons"] == ["unreadable"] else "done")
 
 
@@ -150,6 +165,86 @@ def test_nothing_was_approved_or_posted_and_the_trail_is_complete(results, share
     assert shared.sql("SELECT count(*) FROM journal_entry") == [(0,)]
     assert shared.sql("SELECT count(*) FROM audit_event WHERE action='document.received' AND actor_kind='human'") == [(30,)]
     assert shared.sql("SELECT actor_kind, count(*) FROM audit_event WHERE action IN ('invoice.ready','invoice.held','invoice.duplicate') GROUP BY 1") == [("worker", 30)]
+
+
+def test_the_llm_is_asked_about_two_invoices_only(results, shared):
+    """Every other supplier has one usual account."""
+    asked = shared.sql("SELECT d.original_name, j.result->>'status' FROM workflow_job j JOIN invoice i ON i.id=j.invoice_id "
+                       "JOIN document d ON d.id=i.document_id WHERE j.step='interpret' ORDER BY 1")
+    assert asked == [("10.jpg", "not_sure"), ("18.pdf", "answered")]
+    got = results["services/18.pdf"]
+    assert (got["account"], got["words"]) == ("615", "Entretien clim")
+    assert got["proposal"]["reasons"]["account"] == {"from": "nature", "words": "Entretien clim", "past": 1}
+
+
+def test_a_proposal_names_every_rule_it_used(results):
+    reasons = results["comptoir/01.pdf"]["proposal"]["reasons"]
+    assert reasons["account"] == {"from": "history", "words": None, "past": 3}
+    assert [(r["code"], r["value"]) for r in reasons["rules"]] == [("vat.standard", 1900), ("stamp.invoice", 1000), ("wht.supplier_20", 100), ("wht.threshold", 1_000_000)]
+    assert all(r["source"] and r["start"] for r in reasons["rules"])
+
+
+# Interpreter and rules ----------------------------------------------------------------
+
+CLIM = "services/18.pdf"
+
+
+def run_clim(office):
+    id = office.send(CLIM)
+    office.run()
+    return office.get(id, "0000002BAM000")
+
+
+def broken(texts, order):
+    raise TimeoutError("too slow")
+
+
+def refused(texts, order):
+    raise NotAvailable("AuthenticationError 401")
+
+
+@pytest.mark.parametrize("interpreter, step, attempts", [(None, "done", 1), (refused, "done", 1), (broken, "failed", 4)])
+def test_without_the_llm_the_invoice_is_held_and_nothing_else_changes(office, interpreter, step, attempts):
+    office.worker.interpreter = interpreter
+    got = run_clim(office)
+    assert (got["state"], got["reasons"], got["account"], got["proposal"]) == ("held", ["interpreter_down"], None, None)
+    assert (got["total"], got["steps"]["interpret"]) == (215_200, step)
+    assert office.sql("SELECT attempts FROM workflow_job WHERE step='interpret'") == [(attempts,)]
+    office.worker.interpreter = understands         # it is back, and a person asks again
+    assert office.owner.post(f"{office.url('0000002BAM000')}/invoices/{got['id']}/read-again", json={"version": got["version"]}).status_code == 202
+    office.run()
+    got = office.get(got["id"], "0000002BAM000")
+    assert (got["state"], got["account"]) == ("ready", "615")
+
+
+def test_a_missing_rate_stops_the_invoice_and_a_missing_withholding_rate_goes_to_a_person(office):
+    office.sql("UPDATE tax_rule SET status='retired' WHERE code='wht.supplier_20'")
+    try:
+        id = office.send("comptoir/01.pdf")
+        office.run()
+        got = office.get(id)
+        assert (got["state"], got["proposal"]["withholding"]) == ("ready", {"decided_by": "person"})
+        office.clean()
+        office.sql("UPDATE tax_rule SET status='retired' WHERE code='vat.standard'")
+        id = office.send("comptoir/01.pdf")
+        office.run()
+        assert office.get(id)["reasons"] == ["rule_missing"]
+    finally:
+        office.sql("UPDATE tax_rule SET status='active'")
+
+
+def test_the_rules_in_the_database_are_the_ones_in_the_code(office):
+    seed(office.admin_url, PASSWORD, build.REFERENCE)          # a second start adds nothing
+    with office.worker.connect() as c, c.transaction():
+        c.execute("SET LOCAL ROLE app_worker")
+        assert sorted(office.worker.rules(c), key=lambda r: (r.code, r.start)) == sorted(RULES, key=lambda r: (r.code, r.start))
+
+
+def test_a_proposal_is_never_edited(office):
+    run_clim(office)
+    for q in ("UPDATE proposal SET lines='[1,2]'", "DELETE FROM proposal"):
+        with pytest.raises(psycopg.Error, match="append-only"):
+            office.sql(q)
 
 
 # Workflow -------------------------------------------------------------------------

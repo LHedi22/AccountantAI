@@ -55,7 +55,7 @@ class InvoiceRow(BaseModel):
     duplicate_of_name: str | None
     media_type: str
     page_count: int | None
-    steps: dict[str, str] | None    # open, read_a, read_b, check: waiting, running, done or failed
+    steps: dict[str, str] | None    # open, read_a, read_b, interpret, check: waiting, running, done or failed
 
 
 class ReadingOut(BaseModel):
@@ -72,11 +72,25 @@ class FieldOut(BaseModel):
     agreed: bool
 
 
+class EntryLine(BaseModel):
+    account: str
+    label: str | None
+    debit: int
+    credit: int
+
+
+class ProposalOut(BaseModel):
+    lines: list[EntryLine]
+    withholding: dict[str, Any]     # decided_by: rule or person. As if paid in full on paid_on
+    reasons: dict[str, Any]         # where the account comes from, and every dated rule used
+
+
 class InvoiceOut(InvoiceRow):
     fields: list[FieldOut]
     account: str | None             # only a suggestion
-    account_from: str | None
+    account_from: str | None        # history | nature
     words: str | None
+    proposal: ProposalOut | None    # only for an invoice that passed every check
 
 
 class Again(BaseModel):
@@ -154,6 +168,8 @@ def router(engine: Engine, files: Path, signed_in: Callable[..., Person]) -> API
             readings = c.execute(text("""SELECT reader, field, value, seen, page,
                 CASE WHEN box IS NOT NULL THEN ARRAY[lower(box[1]), lower(box[2]), upper(box[1]) - 1, upper(box[2]) - 1] END AS box
                 FROM field_reading WHERE run_id = :r"""), {"r": run}).all()
+            proposal = c.execute(text("SELECT lines, withholding, reasons FROM proposal WHERE run_id = :r"), {"r": run}).one_or_none()
+            labels = dict(c.execute(text("SELECT code, label FROM account")).all()) if proposal else {}
         by = {"A": {}, "B": {}}
         for x in readings:
             by[x.reader][x.field] = x
@@ -162,6 +178,8 @@ def router(engine: Engine, files: Path, signed_in: Callable[..., Person]) -> API
         names = [*CRITICAL, *sorted((by["A"].keys() | by["B"].keys()) - CRITICAL.keys())]
         out = lambda x: x and ReadingOut(value=x.value, seen=x.seen, page=x.page, box=x.box)
         return InvoiceOut(**row._mapping, account=result.get("account"), account_from=result.get("account_from"), words=result.get("words"),
+                          proposal=proposal and ProposalOut(lines=[EntryLine(**l, label=labels.get(l["account"])) for l in proposal.lines],
+                                                            withholding=proposal.withholding, reasons=proposal.reasons),
                           fields=[FieldOut(field=f, a=out(by["A"].get(f)), b=out(by["B"].get(f)), agreed=f in agreed) for f in names])
 
     @r.post("/invoices/{invoice}/read-again", status_code=202)

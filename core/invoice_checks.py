@@ -7,13 +7,13 @@ from __future__ import annotations
 
 import json
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 
-from core.money_rules import Invoice, VatLine, check
+from core.money_rules import RULES, Invoice, VatLine, check
+from core.natures import Meaning, account_for
 
-VERSION = "1"
+VERSION = "2"
 # Reason given when neither reader found a certain value.
 CRITICAL = {"supplier_tax_id": "supplier_tax_id_format", "buyer_tax_id": "buyer_missing", "invoice_number": "number_missing",
             "invoice_date": "date_missing", "net": "amounts_missing", "vat": "amounts_missing", "stamp": "amounts_missing",
@@ -21,8 +21,6 @@ CRITICAL = {"supplier_tax_id": "supplier_tax_id_format", "buyer_tax_id": "buyer_
 VAT_RULES = {"19": "vat.standard", "13": "vat.reduced_13", "7": "vat.reduced_7"}
 # Demo setting: an amount this many times above or below everything bought before from this supplier is unusual.
 UNUSUAL = 3
-# Words that settle the account when past purchases went to several. Milestone 5 replaces this list with the interpreter.
-WORDS = {"615": re.compile(r"\b(entretien|reparation|maintenance|depannage)\b")}
 
 
 @dataclass(frozen=True)
@@ -38,6 +36,11 @@ class Supplier:
     """What the company already knows. `past` holds (account, net amount)."""
     past: tuple[tuple[str, int], ...] = ()
     vat_rule: str | None = None
+    withholding_kind: str | None = None     # None: a person decides
+
+    @property
+    def accounts(self) -> set[str]:
+        return {account for account, _ in self.past}
 
 
 @dataclass(frozen=True)
@@ -58,8 +61,9 @@ class Decision:
     state: str
     reasons: list[str]
     account: str | None = None
-    account_from: str | None = None     # history | words
-    words: str | None = None
+    account_from: str | None = None     # history | nature
+    words: str | None = None            # the words the nature relies on
+    invoice: Invoice | None = None      # only when every value is certain
 
 
 def same_number(number: str) -> str:
@@ -101,7 +105,7 @@ def bases(seen: Seen | None) -> dict[str, int] | None:
 
 
 def decide(a: dict[str, Seen], b: dict[str, Seen], company_tax_id: str, today: date,
-           supplier: Supplier | None, twin: Twin | None) -> tuple[Decision, dict[str, str]]:
+           supplier: Supplier | None, twin: Twin | None, meaning: Meaning | None = None, rules=RULES) -> tuple[Decision, dict[str, str]]:
     """The state, every reason, and the values both readers agree on."""
     agreed = agree(a, b)
     v, reasons = agreed.values, agreed.reasons
@@ -111,30 +115,32 @@ def decide(a: dict[str, Seen], b: dict[str, Seen], company_tax_id: str, today: d
     if twin:
         reasons.append("duplicate")
 
+    invoice = None
     levy = [s for s in (a.get("fodec"), b.get("fodec")) if s]           # one reader is enough to stop
     if len(v) == len(CRITICAL):
-        reasons += _exact(a, b, v, company_tax_id, today, supplier, levy)
+        found, invoice = _exact(a, b, v, company_tax_id, today, supplier, levy, rules)
+        reasons += found
     else:
         if levy:
             reasons.append("unsupported_tax")
         if "buyer_tax_id" in v and v["buyer_tax_id"] != company_tax_id:
             reasons.append("wrong_company")
 
-    out = Decision("ready", reasons)
+    out = Decision("ready", reasons, invoice=invoice)
     if "wrong_company" not in reasons and "supplier_tax_id" in v:
-        _usual(out, a, b, int(v["net"]) if "net" in v else None, supplier)
+        _usual(out, int(v["net"]) if "net" in v else None, supplier, meaning)
     out.reasons = list(dict.fromkeys(reasons))
     if out.reasons:
         out.state = "held"
     return out, v
 
 
-def _exact(a, b, v, company_tax_id, today, supplier, levy) -> list[str]:
+def _exact(a, b, v, company_tax_id, today, supplier, levy, rules) -> tuple[list[str], Invoice | None]:
     """Gate 3: exact checks, on complete values only."""
     reasons, noise, vat, net = [], set(), {r: int(x) for r, x in json.loads(v["vat"]).items()}, int(v["net"])
     x, y = bases(a.get("lines")), bases(b.get("lines"))
     if x is not None and y is not None and x != y:
-        return ["readers_disagree"]
+        return ["readers_disagree"], None
     if x is not None and x == y:
         per_rate = x
         if sum(per_rate.values()) != net:
@@ -145,7 +151,7 @@ def _exact(a, b, v, company_tax_id, today, supplier, levy) -> list[str]:
     elif len(vat) == 1:
         per_rate = {r: net for r in vat}
     else:                   # several rates, and no certain product lines to split the net amount
-        return ["amounts_missing" if x is y is None else "readers_disagree"]
+        return ["amounts_missing" if x is y is None else "readers_disagree"], None
     own_rule = supplier.vat_rule if supplier else None
     lines = [VatLine(per_rate.get(r, 0), own_rule or VAT_RULES.get(r, f"vat.{r}"), vat.get(r, 0)) for r in sorted(set(per_rate) | set(vat))]
     total, stamp = int(v["total"]), int(v["stamp"])
@@ -160,10 +166,10 @@ def _exact(a, b, v, company_tax_id, today, supplier, levy) -> list[str]:
     cash = any(s and s.value for s in (a.get("paid_in_cash"), b.get("paid_in_cash")))
     invoice = Invoice(v["supplier_tax_id"], v["buyer_tax_id"], v["invoice_number"], date.fromisoformat(v["invoice_date"]),
                       lines, stamp, total, cash, extra)
-    return [r for r in reasons + check(invoice, company_tax_id, today, set()).held if r not in noise]
+    return [r for r in reasons + check(invoice, company_tax_id, today, set(), rules).held if r not in noise], invoice
 
 
-def _usual(out: Decision, a, b, net: int | None, supplier: Supplier | None) -> None:
+def _usual(out: Decision, net: int | None, supplier: Supplier | None, meaning: Meaning | None) -> None:
     """Gate 5: normal for this client."""
     if supplier is None:
         out.reasons.append("new_supplier")
@@ -171,27 +177,29 @@ def _usual(out: Decision, a, b, net: int | None, supplier: Supplier | None) -> N
     amounts = [n for _, n in supplier.past]
     if net is not None and amounts and (net > UNUSUAL * max(amounts) or net * UNUSUAL < min(amounts)):
         out.reasons.append("unusual_amount")
-    accounts = {account for account, _ in supplier.past}
-    if len(accounts) == 1:
-        out.account, out.account_from = accounts.pop(), "history"
-        return
-    x, y = _by_words(a.get("lines"), accounts), _by_words(b.get("lines"), accounts)
-    if x and x == y:
-        out.account, out.words = x
-        out.account_from = "words"
+    if len(supplier.accounts) == 1:
+        out.account, out.account_from = supplier.accounts.pop(), "history"
+    elif meaning and not meaning.available:
+        out.reasons.append("interpreter_down")
+    elif found := meaning and account_for(meaning, supplier.accounts):
+        (out.account, out.words), out.account_from = found, "nature"
     else:
         out.reasons.append("nature_unclear")
 
 
-def _by_words(seen: Seen | None, accounts: set[str]) -> tuple[str, str] | None:
-    """The one account that every description points to, among those already used for this supplier."""
-    if not seen or seen.value is None:
-        return None
-    found = []
-    for row in json.loads(seen.value):
-        text = "".join(c for c in unicodedata.normalize("NFD", row["text"].lower()) if not unicodedata.combining(c))
-        hits = [(account, m[0]) for account, words in WORDS.items() if account in accounts and (m := words.search(text))]
-        if len(hits) != 1:
-            return None
-        found += hits
-    return found[0] if found and len({account for account, _ in found}) == 1 else None
+def to_interpret(a: dict[str, Seen], b: dict[str, Seen], company_tax_id: str, supplier: Supplier | None) -> list[list[str]]:
+    """The descriptions whose meaning must settle the account, as each reader saw them. Empty when no question is needed:
+    one usual account, an unknown supplier, an invoice for someone else, or product lines that one reader could not see."""
+    buyer = agree(a, b).values.get("buyer_tax_id", company_tax_id)
+    if supplier is None or len(supplier.accounts) < 2 or buyer != company_tax_id:
+        return []
+    out = []
+    for lines in (a.get("lines"), b.get("lines")):
+        if not lines or lines.value is None:
+            return []
+        texts = [row["text"] for row in json.loads(lines.value)]
+        if not texts or not all(texts):
+            return []
+        if texts not in out:
+            out.append(texts)
+    return out

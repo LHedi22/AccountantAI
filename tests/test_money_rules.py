@@ -37,6 +37,14 @@ def test_withholding_matches_workflow_document(): assert withholding(2_380_000, 
 def test_withholding_threshold():
     assert withholding(999_999, "supplier_20", date(2026, 11, 30)) == 0
     assert withholding(1_000_000, "supplier_20", date(2026, 11, 30)) == 10_000
+@pytest.mark.parametrize("kind,want", [("supplier_20", 0), ("rent", 50_000), ("fees_3", 15_000), ("fees_10", 50_000)])
+def test_rent_and_fees_have_no_threshold(kind, want): assert withholding(500_000, kind, date(2026, 11, 30)) == want
+def test_unknown_kind_stops():
+    with pytest.raises(RuleError): withholding(500_000, "dividends", date(2026, 11, 30))
+def test_stamp_duty_changed_in_2023():
+    assert rule("stamp.invoice", date(2023, 1, 1)) == 1_000
+    assert "rule_missing" in held(inv(issued=date(2022, 12, 31)))       # it was 0.600 then, but no source gave its first day
+def test_every_rule_has_a_source(): assert all(r.source for r in RULES)
 @pytest.mark.parametrize("t,v", [("2 380,000", 2_380_000), ("2.380,000", 2_380_000), ("2380.000", 2_380_000), ("1,000 DT", 1_000), ("12 345 678,900", 12_345_678_900)])
 def test_parse(t, v): assert parse_tnd(t) == v
 @pytest.mark.parametrize("t", ["2.380", "2380", "2,38", "2 38,000", "O,000", "", "-5,000", "1,234,567"])

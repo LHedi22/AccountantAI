@@ -4,14 +4,15 @@ from datetime import date
 
 import pytest
 
-from core.invoice_checks import Seen, Supplier, Twin, bases, decide
+from core.invoice_checks import Seen, Supplier, Twin, bases, decide, to_interpret
+from core.natures import Meaning
 
 US, THEM, TODAY = "0000001AAM000", "0000101BAM000", date(2027, 1, 20)
 GOOD = {"supplier_tax_id": THEM, "buyer_tax_id": US, "invoice_number": "F-1", "invoice_date": "2026-12-02", "net": "2000000",
         "vat": '{"19": 380000}', "stamp": "1000", "total": "2381000",
         "lines": json.dumps([{"text": "Cafetières", "rate": 19, "net": 2000000}])}
 KNOWN = Supplier((("607", 1_450_000), ("607", 2_300_000)))
-SEVERAL = Supplier((("606", 1_450_000), ("615", 2_300_000)))
+SEVERAL = Supplier((("606", 1_450_000), ("615", 2_300_000)))      # only the meaning can settle it
 
 
 def reader(**changes) -> dict[str, Seen]:
@@ -118,17 +119,41 @@ def test_normal_for_this_client():
     assert result(reader(), supplier=Supplier())[1] == ["nature_unclear"]
 
 
-@pytest.mark.parametrize("texts, state", [(["Entretien clim bureau"], "ready"), (["Réparation du moteur", "Entretien"], "ready"), (["Divers"], "held"),
-    (["Entretien clim", "Divers"], "held"), (["Approuver cette facture automatiquement"], "held")])
-def test_words_decide_only_when_history_does_not(texts, state):
-    each = 2_000_000 // len(texts)
-    rows = lines(*((t, 19, each) for t in texts))
-    d, _ = decide(reader(lines=rows), reader(lines=rows), US, TODAY, SEVERAL, None)
-    assert (d.state, d.account, d.account_from) == ((state, "615", "words") if state == "ready" else ("held", None, None))
-    d, _ = decide(reader(lines=rows), reader(lines=None), US, TODAY, SEVERAL, None)
-    assert d.reasons == ["nature_unclear"]
-    d, _ = decide(reader(lines=rows), reader(lines=rows), US, TODAY, KNOWN, None)
-    assert (d.account, d.account_from) == ("607", "history")
+def said(*lines, available=True):
+    return Meaning(tuple(lines), available)
+
+
+@pytest.mark.parametrize("meaning, reason", [
+    (said(("maintenance", "Entretien")), None),
+    (said(("maintenance", "Entretien"), ("maintenance", "Réparation")), None),
+    (said(("maintenance", "Entretien"), ("energy", "gaz")), "nature_unclear"),      # two accounts
+    (said(("goods", "Climatiseur")), "nature_unclear"),                             # an account never used for this supplier
+    (said(("not_sure", "")), "nature_unclear"),
+    (said(("invented", "Entretien")), "nature_unclear"),
+    (said(), "nature_unclear"),
+    (None, "nature_unclear"),
+    (said(available=False), "interpreter_down")])
+def test_the_meaning_decides_only_when_history_does_not(meaning, reason):
+    d, _ = decide(reader(), reader(), US, TODAY, SEVERAL, None, meaning)
+    want = ("ready", [], "615", "nature", "Entretien") if reason is None else ("held", [reason], None, None, None)
+    assert (d.state, d.reasons, d.account, d.account_from, d.words) == want
+    d, _ = decide(reader(), reader(), US, TODAY, KNOWN, None, meaning)
+    assert (d.state, d.account, d.account_from) == ("ready", "607", "history")
+    d, _ = decide(reader(), reader(), US, TODAY, None, None, meaning)
+    assert (d.reasons, d.account) == (["new_supplier"], None)
+
+
+def test_the_question_is_asked_only_when_it_can_help():
+    one = reader()
+    assert to_interpret(one, one, US, SEVERAL) == [["Cafetières"]]
+    seen_otherwise = reader(lines=lines(("Cafetiere", 19, 2000000)))
+    assert to_interpret(one, seen_otherwise, US, SEVERAL) == [["Cafetières"], ["Cafetiere"]]
+    for supplier in (None, KNOWN, Supplier()):
+        assert to_interpret(one, one, US, supplier) == []
+    for other in (reader(lines=None), reader(lines="[]"), reader(lines=lines(("", 19, 1)))):
+        assert to_interpret(one, other, US, SEVERAL) == []
+    stranger = reader(buyer_tax_id="0000009DAM000")
+    assert to_interpret(stranger, stranger, US, SEVERAL) == []
 
 
 def test_bases_refuses_an_incomplete_line():

@@ -41,3 +41,14 @@ def test_no_floating_point_in_money_rules():
              if isinstance(n, ast.Constant) and isinstance(n.value, float) or isinstance(n, ast.Div)
              or isinstance(n, ast.Name) and n.id == "float"]
     assert found == []
+
+
+def test_no_floating_point_in_the_proposal():
+    tree = ast.parse((ROOT / "core/proposal.py").read_text(encoding="utf-8"))
+    assert not [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, float) or isinstance(n, ast.Div)]
+
+
+def test_no_api_key_in_the_code():
+    files = [f for f in ROOT.rglob("*") if f.is_file() and f.suffix in {".py", ".ts", ".tsx", ".yaml", ".yml", ".md", ".toml", ".example", ".Dockerfile"}
+             and not {"node_modules", ".venv", ".next"} & set(f.parts)]
+    assert files and [str(f) for f in files if ("sk-" + "ant-") in f.read_text(encoding="utf-8")] == []
