@@ -3,7 +3,7 @@
 A platform that helps accountants in Tunisia handle more companies, at the same accuracy. AI reads and suggests.
 Exact rules calculate. A person approves every entry and signs every month.
 
-**Status:** demo in progress, milestone 6 of 8 (board, inbox and invoice review). Use invented data only. Never load a real
+**Status:** demo in progress, milestone 7 of 8 (final verification, signature and export). Use invented data only. Never load a real
 client document into this version.
 
 ## Run it on your computer
@@ -62,8 +62,26 @@ A field is empty when the two readers do not agree. Both readings are then shown
   the dated rate, or an invoice for another company. If the invoice itself is wrong, reject it.
 - A new supplier, an unusual amount and a cash payment over the limit need a confirmation by name.
 - If you change the account, "Toujours utiliser ce compte" makes it the suggestion for this supplier's next invoices, after you approve.
-- Rejecting an invoice brings its copies back to "À revoir". A rejection can be undone. An approval cannot: reversing an entry is not
-  built yet.
+- Rejecting an invoice brings its copies back to "À revoir". A rejection can be undone.
+- An owner or senior can undo an approval with "Annuler l'approbation" and a reason. Nothing is erased: a mirror entry cancels the first
+  one, the platform forgets what that approval taught it, and the invoice comes back to be corrected or rejected.
+
+## Closing a month
+
+Open a company, then "Fin de mois". The final page shows, for one month: invoices still open, doubts settled by a person, invoices set
+aside, approvals undone, totals by account, and a random check.
+
+1. Settle every open invoice. One without a certain date blocks every month, because it could belong to any of them.
+2. Compare each drawn invoice with its entry: at least 3, or 1 in 10. The draw changes whenever a figure changes.
+3. Sign, with your password again. Only an owner or senior can, once the month has ended.
+4. Export. The CSV file holds only entries that were never exported, each with its own number, such as `ACH-2026-12-0001`.
+   An earlier file can always be downloaded again, unchanged.
+
+Any new entry in a signed month cancels the signature, and the month must be verified again. The database enforces this, not only the
+screens. The column layout is a general one: the accounting software's own import format is not known yet. A text that
+starts like a formula gets a leading `'`. Opened directly in Excel, a number such as `0633` loses its zero: import the column as text.
+
+Recording that a month was filed with the tax office is not in the demo.
 
 ## The LLM key
 
@@ -89,8 +107,8 @@ invented invoices only.
 | Folder | Contents |
 |---|---|
 | `web/` | Screens, in French (Next.js) |
-| `api/` | Sign-in, sessions, company access, uploads and reviews (FastAPI) |
-| `core/` | Money rules, checks of read and typed values, account table and suggested entry, with no access to network or database |
+| `api/` | Sign-in, sessions, company access, uploads, reviews and months (FastAPI) |
+| `core/` | Money rules, checks of read and typed values, account table, suggested entry and export file, with no access to network or database |
 | `storage/` | Uploaded files, in a local folder |
 | `db/` | Database definition, in numbered files, and the demo users |
 | `workers/intake/` | Opens a file and refuses an unreadable one |
@@ -129,6 +147,8 @@ The tests create their own databases and delete them, so your demo data is not t
 - Tax rates come from the `tax_rule` table, each with its dates and source. Without exactly one approved rate for the date, the invoice is held.
 - A ready invoice gets a row in `proposal`: the entry, the withholding tax to expect, and every rule used. It is never the books.
 - What a person changes goes in `review`, with the value before and after. Approval posts the last entry shown, in `journal_entry`.
+- A signature in `sign_off` covers a fingerprint of the month (`period_snapshot`). If anything on the page changed since it was opened,
+  signing is refused. Exported files are kept in `export_batch`.
 - `open` also makes a picture of each page. The browser gets this picture, never the uploaded file.
 - Limits: 10 MB a file, one page an invoice, PDF, JPEG or PNG.
 

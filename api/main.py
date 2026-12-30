@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as AnyHTTPError
 
-from api import invoices, reviews, sessions
+from api import invoices, months, reviews, sessions
 from api.database import as_person, each_company, make_engine
 from api.passwords import MAX_LENGTH
 from api.sessions import Person, company_guard
@@ -131,6 +131,7 @@ def create_app(settings: Settings) -> FastAPI:
     allowed = company_guard(engine, signed_in)
     app.include_router(invoices.router(engine, settings.files_dir, allowed))
     app.include_router(reviews.router(engine, settings.today, allowed))
+    app.include_router(months.router(engine, settings.today, allowed))
     return app
 
 

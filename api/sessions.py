@@ -8,7 +8,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, HTTPException
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 from api.database import as_auth, as_person
 from api.passwords import DECOY, matches
@@ -39,34 +39,47 @@ def _sha256(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def _attempt(c: Connection, email: str, password: str) -> UUID | None:
+    """The person with this email and password, or None. Every attempt is recorded, and only five in a row may fail."""
+    key = _sha256(email)
+    # One attempt at a time per email, so parallel guesses cannot pass the limit.
+    c.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 3))"), {"k": key})
+    failures = c.scalar(text("""
+        SELECT count(*) FROM login_attempt WHERE email_sha256 = :k AND NOT succeeded
+          AND at > now() - make_interval(mins => :w)
+          AND at > coalesce((SELECT max(at) FROM login_attempt WHERE email_sha256 = :k AND succeeded), '-infinity')
+        """), {"k": key, "w": WINDOW_MINUTES})
+    if failures >= MAX_FAILURES:
+        raise TooManyAttempts
+    user = c.execute(text("""
+        SELECT u.id, u.disabled_at, p.password_hash FROM app_user u JOIN user_credential p ON p.user_id = u.id
+        WHERE u.email = :e"""), {"e": email}).one_or_none()
+    ok = matches(user.password_hash if user else DECOY, password) and user is not None and user.disabled_at is None
+    c.execute(text("INSERT INTO login_attempt (email_sha256, user_id, succeeded) VALUES (:k, :u, :ok)"),
+              {"k": key, "u": user.id if user else None, "ok": ok})
+    return user.id if ok else None
+
+
 def sign_in(engine: Engine, email: str, password: str) -> str:
     """Returns a new session token. The same error covers a wrong email, a wrong password and a disabled account."""
-    email = email.strip().lower()
-    key, token = _sha256(email), None
+    token = None
     with as_auth(engine) as c:
-        # One attempt at a time per email, so parallel guesses cannot pass the limit.
-        c.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 3))"), {"k": key})
-        failures = c.scalar(text("""
-            SELECT count(*) FROM login_attempt WHERE email_sha256 = :k AND NOT succeeded
-              AND at > now() - make_interval(mins => :w)
-              AND at > coalesce((SELECT max(at) FROM login_attempt WHERE email_sha256 = :k AND succeeded), '-infinity')
-            """), {"k": key, "w": WINDOW_MINUTES})
-        if failures >= MAX_FAILURES:
-            raise TooManyAttempts
-        user = c.execute(text("""
-            SELECT u.id, u.disabled_at, p.password_hash FROM app_user u JOIN user_credential p ON p.user_id = u.id
-            WHERE u.email = :e"""), {"e": email}).one_or_none()
-        ok = matches(user.password_hash if user else DECOY, password) and user is not None and user.disabled_at is None
-        c.execute(text("INSERT INTO login_attempt (email_sha256, user_id, succeeded) VALUES (:k, :u, :ok)"),
-                  {"k": key, "u": user.id if user else None, "ok": ok})
-        if ok:
+        if user := _attempt(c, email.strip().lower(), password):
             token = secrets.token_urlsafe(32)
             c.execute(text("INSERT INTO user_session (token_sha256, user_id, expires_at) "
                            "VALUES (:t, :u, now() + make_interval(hours => :h))"),
-                      {"t": _sha256(token), "u": user.id, "h": SESSION_HOURS})
+                      {"t": _sha256(token), "u": user, "h": SESSION_HOURS})
     if token is None:               # raised after the commit, so the failure is counted
         raise WrongCredentials
     return token
+
+
+def confirm(engine: Engine, person: Person, password: str) -> None:
+    """The password again, before a signature. Wrong ones count with those of the sign-in page."""
+    with as_auth(engine) as c:
+        found = _attempt(c, person.email, password)
+    if found != person.id:
+        raise WrongCredentials
 
 
 def find_person(engine: Engine, token: str) -> Person | None:

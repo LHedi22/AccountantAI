@@ -43,7 +43,9 @@ export default async function Board() {
                       <td className="number">{ready ? <Link href={`/a-revoir?societe=${c.id}`}>{ready}</Link> : 0}</td>
                       <td className="number">{count("approved", "exported")}</td>
                       <td className="number">{count("rejected", "duplicate")}</td>
-                      <td>{c.signed_until ? c.signed_until.slice(0, 7).split("-").reverse().join("/") : "Aucun"}</td>
+                      <td>
+                        <Link href={`/societes/${c.id}/mois`}>{c.signed_until ? c.signed_until.slice(0, 7).split("-").reverse().join("/") : "Aucun"}</Link>
+                      </td>
                     </tr>
                   );
                 })}

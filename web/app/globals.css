@@ -110,3 +110,14 @@ fieldset.field .label { float: left; }
   .paper { position: static; }
   .frame { height: 60vh; }
 }
+
+.good { color: var(--accent); }
+tfoot th, tfoot td { font-weight: 600; color: var(--ink); border-top: 2px solid var(--line); }
+.control { padding: 0 1rem 0.25rem; margin: 1rem 0; background: #eef5f2; border: 1px solid var(--accent); border-radius: 6px; }
+.control h2 { margin-top: 0.75rem; }
+.sample li { margin: 0.35rem 0; }
+.sign { display: grid; gap: 0.4rem; justify-items: start; max-width: 32rem; padding: 1rem; background: var(--card); border: 1px solid var(--accent); border-radius: 6px; }
+.sign label { font-weight: 600; }
+.sign input { font: inherit; width: 100%; padding: 0.5rem 0.6rem; border: 1px solid #84908c; border-radius: 6px; }
+.month .reasons { max-width: 40rem; }
+.sign p, .reject p { margin: 0; }

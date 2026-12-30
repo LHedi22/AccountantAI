@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type Account, amount, day, type InvoiceDetail, moment, reason, REJECTIONS, STATES } from "../../../../../lib/invoices";
 import { Document } from "./document";
 import { ReviewForm } from "./form";
@@ -13,6 +13,7 @@ const FAILED: Record<string, string> = {
   wrong_state: "Cette facture a changé entre-temps. La page vient d’être mise à jour : vérifiez-la à nouveau.",
   month_closed: "Ce mois est déjà déclaré : cette facture ne peut plus y entrer.",
   note_missing: "Précisez la raison du rejet.",
+  role_not_allowed: "Seul un responsable ou un collaborateur confirmé peut annuler une approbation.",
 };
 const SHORTCUTS = [
   ["C", "aller à la première valeur à vérifier"],
@@ -30,12 +31,14 @@ function typing(target: EventTarget | null): boolean {
   return ["SELECT", "TEXTAREA"].includes(target.tagName);
 }
 
-export function Review({ path, company, invoice, accounts, next }: {
+export function Review({ path, company, invoice, accounts, next, mayReverse, children }: {
   path: string;
   company: string;
   invoice: InvoiceDetail;
   accounts: Account[];
   next: string | null;
+  mayReverse: boolean;
+  children?: ReactNode; // the random check, when the invoice was opened for it
 }) {
   const router = useRouter();
   const [following] = useState(next); // kept, because this invoice leaves the list once it is settled
@@ -44,12 +47,14 @@ export function Review({ path, company, invoice, accounts, next }: {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState(false);
+  const [undoing, setUndoing] = useState(false);
   const seconds = useRef(0);
   const approve = useRef<HTMLButtonElement>(null);
   const forward = useRef<HTMLAnchorElement>(null);
   const top = useRef<HTMLHeadingElement>(null);
   const { state } = invoice;
   const open = state === "held" || state === "ready";
+  const posted = state === "approved" || state === "exported";
   const reading = state === "received" || state === "reading";
 
   useEffect(() => {
@@ -76,6 +81,7 @@ export function Review({ path, company, invoice, accounts, next }: {
     if (before.current === state) return;
     before.current = state;
     setRejecting(false);
+    setUndoing(false);
     if (state === "approved" || state === "rejected") forward.current?.focus();
     else top.current?.focus();
   }, [state]);
@@ -85,6 +91,7 @@ export function Review({ path, company, invoice, accounts, next }: {
       if (e.key === "Escape" && e.target instanceof HTMLElement) {
         e.target.blur();
         setRejecting(false);
+        setUndoing(false);
         return;
       }
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
@@ -161,16 +168,28 @@ export function Review({ path, company, invoice, accounts, next }: {
             Approuvée par {invoice.approval.by}, le {moment(invoice.approval.at)}.
           </p>
         )}
+        {invoice.reversals.map((r) => (
+          <p key={r.at}>
+            Approbation annulée par {r.by}, le {moment(r.at)}. Raison : {r.reason}
+          </p>
+        ))}
+        {children}
         {state === "rejected" && (
           <p>
             Raison : {REJECTIONS[invoice.rejected_for ?? "other"]}. {invoice.reject_note}
           </p>
         )}
-        {invoice.proposal && (state === "ready" || state === "approved" || state === "exported") && (
+        {invoice.proposal && (state === "ready" || posted) && (
           <ProposedEntry proposal={invoice.proposal} posted={state !== "ready"} stale={dirty} />
         )}
 
         <div role="status">{message && <p className="notice">{message}</p>}</div>
+        {invoice.month_signed && (state === "ready" || posted) && (
+          <p className="warning">
+            Ce mois est signé par {invoice.month_signed.by}, le {moment(invoice.month_signed.at)}.{" "}
+            {posted ? "Annuler l’approbation" : "Approuver cette facture"} annulera cette signature : le mois devra être vérifié et signé à nouveau.
+          </p>
+        )}
         <div className="actions">
           {state === "ready" && (
             <button ref={approve} type="button" disabled={busy || dirty} onClick={() => act("approve", { seconds: seconds.current })}>
@@ -197,6 +216,11 @@ export function Review({ path, company, invoice, accounts, next }: {
               {state === "duplicate" ? "Ce n’est pas un doublon" : "Annuler le rejet"}
             </button>
           )}
+          {posted && mayReverse && (
+            <button type="button" className="quiet danger" aria-expanded={undoing} onClick={() => setUndoing(!undoing)}>
+              Annuler l’approbation
+            </button>
+          )}
           <Link ref={forward} className={open || reading ? "button quiet" : "button"} href={following ? `/societes/${company}/factures/${following}` : `/a-revoir?societe=${company}`}>
             {following ? "Facture suivante" : "Retour à la liste"} <kbd>S</kbd>
           </Link>
@@ -216,6 +240,26 @@ export function Review({ path, company, invoice, accounts, next }: {
             <input id="note" name="note" maxLength={500} autoComplete="off" />
             <button type="submit" className="danger" disabled={busy}>
               Rejeter la facture
+            </button>
+          </form>
+        )}
+
+        {posted && undoing && (
+          <form
+            className="reject"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act("reverse", { reason: new FormData(e.currentTarget).get("why") });
+            }}
+          >
+            <p>
+              Rien n’est effacé : une écriture inverse, à la même date, annule la première. La facture revient dans « À revoir ».
+              {state === "exported" && " L’écriture est déjà exportée : l’annulation sera dans le prochain export."}
+            </p>
+            <label htmlFor="why">Raison de l’annulation</label>
+            <input id="why" name="why" required pattern=".*\S.*" maxLength={500} autoComplete="off" autoFocus />
+            <button type="submit" className="danger" disabled={busy}>
+              Annuler l’approbation et l’écriture
             </button>
           </form>
         )}

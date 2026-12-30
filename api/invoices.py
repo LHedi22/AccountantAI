@@ -103,6 +103,10 @@ class ApprovalOut(BaseModel):
     at: datetime
 
 
+class ReversalOut(ApprovalOut):
+    reason: str | None
+
+
 class InvoiceOut(InvoiceRow):
     pages: list[PageOut]
     fields: list[FieldOut]
@@ -113,6 +117,8 @@ class InvoiceOut(InvoiceRow):
     proposal: ProposalOut | None    # only for an invoice that passed every check. A person's review replaces the platform's entry
     review: ReviewOut | None
     approval: ApprovalOut | None
+    reversals: list[ReversalOut]    # approvals of this invoice that were undone
+    month_signed: ApprovalOut | None    # the valid signature of its month, which a new entry would cancel
 
 
 class Again(BaseModel):
@@ -186,16 +192,26 @@ def router(engine: Engine, files: Path, allowed: Callable[..., Person]) -> APIRo
             labels = dict(c.execute(text("SELECT code, label FROM account")).all()) if proposal else {}
             pages = c.execute(text("""SELECT page, width, height FROM document_page p JOIN invoice i ON i.document_id = p.document_id
                 WHERE i.id = :i ORDER BY page"""), {"i": invoice}).all()
-            approval = c.execute(text("""SELECT u.full_name AS by, e.approved_at AS at FROM journal_entry e JOIN app_user u ON u.id = e.approved_by
-                WHERE e.invoice_id = :i ORDER BY e.approved_at LIMIT 1"""), {"i": invoice}).one_or_none()
+            approval = c.execute(text("""SELECT e.id, u.full_name AS by, e.approved_at AS at FROM journal_entry e JOIN app_user u ON u.id = e.approved_by
+                WHERE e.id IN (SELECT live_entry(:c, :i))"""), {"c": company, "i": invoice}).one_or_none()
+            reversals = c.execute(text("""SELECT u.full_name AS by, e.approved_at AS at, e.reason FROM journal_entry e JOIN app_user u ON u.id = e.approved_by
+                WHERE e.invoice_id = :i AND e.reverses IS NOT NULL ORDER BY e.approved_at"""), {"i": invoice}).all()
+            signed = c.execute(text("""SELECT u.full_name AS by, s.signed_at AS at FROM sign_off s JOIN app_user u ON u.id = s.signed_by
+                WHERE s.period = date_trunc('month', CAST(:d AS date))::date AND s.voided_at IS NULL"""), {"d": row.invoice_date}).one_or_none()
+            # Once approved, the books themselves are shown, not what was suggested.
+            lines = proposal.lines if proposal else []
+            if approval:
+                lines = [dict(x._mapping) for x in c.execute(text(
+                    "SELECT account_code AS account, debit, credit FROM journal_line WHERE entry_id = :e ORDER BY id"), {"e": approval.id})]
         agreed = agree(seen["A"], seen["B"]).values
         names = [*CRITICAL, *sorted((by["A"].keys() | by["B"].keys()) - CRITICAL.keys())]
         out = lambda x: x and ReadingOut(value=x.value, seen=x.seen, page=x.page, box=x.box)
         return InvoiceOut(**row._mapping, account=result.get("account"), account_from=result.get("account_from"), words=result.get("words"),
                           pages=[PageOut(**p._mapping) for p in pages], form=review.typed if review else prefilled(seen, result),
                           review=review and ReviewOut(by=review.by, at=review.reviewed_at, changes=review.changes, confirmed=review.confirmed),
-                          approval=approval and ApprovalOut(**approval._mapping),
-                          proposal=proposal and ProposalOut(lines=[EntryLine(**l, label=labels.get(l["account"])) for l in proposal.lines],
+                          approval=approval and ApprovalOut(by=approval.by, at=approval.at), reversals=[ReversalOut(**x._mapping) for x in reversals],
+                          month_signed=signed and ApprovalOut(**signed._mapping),
+                          proposal=proposal and ProposalOut(lines=[EntryLine(**l, label=labels.get(l["account"])) for l in lines],
                                                             withholding=proposal.withholding, reasons=proposal.reasons),
                           fields=[FieldOut(field=f, a=out(by["A"].get(f)), b=out(by["B"].get(f)), agreed=f in agreed) for f in names])
 

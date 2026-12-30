@@ -54,8 +54,11 @@ def post(c, ids, v=None, lines=GOOD, co="A", by="owner", period=P, **k):
 def approve(ids, v, **k):
     with As(ids, "app_human") as c:
         c.execute("UPDATE invoice SET state='approved' WHERE id=%s", (v,)); return post(c, ids, v, **k)
-def sign(c, ids, by="owner", snap=None, period=P):
+def sign(c, ids, by="owner", snap=None, period=P, checked=True):
     snap = snap or c.execute("SELECT period_snapshot(%s,%s)", (ids["A"], period)).fetchone()[0]
+    if checked:
+        c.execute("INSERT INTO sample_check(firm_id,company_id,period,snapshot_sha256,invoice_id,checked_by) SELECT %s,%s,%s,%s,x,%s FROM period_sample(%s,%s) x ON CONFLICT DO NOTHING",
+                  (ids["firm"], ids["A"], period, snap, ids[by], ids["A"], period))
     c.execute("INSERT INTO sign_off(firm_id,company_id,period,snapshot_sha256,signed_by) VALUES(%s,%s,%s,%s,%s)", (ids["firm"], ids["A"], period, snap, ids[by]))
 
 def test_worker_cannot_approve(ids):
@@ -98,6 +101,19 @@ def test_reverse_then_correct(ids):
     with fails("mirror"), As(ids, "app_human") as c: post(c, ids, v, [("607", 0, 5), ("401", 5, 0)], reverses=e)
     with As(ids, "app_human") as c: post(c, ids, v, mirror, reverses=e); post(c, ids, v, corrects=e)
     with fails("unique"), As(ids, "app_human") as c: post(c, ids, v, mirror, reverses=e)
+def test_a_reversal_leaves_no_way_around(ids):
+    v = new_invoice(ids, "R2"); e = approve(ids, v); mirror = [(a, r, d) for a, d, r in GOOD]
+    held = "UPDATE invoice SET state='held', held_reasons='{entry_reversed}' WHERE id=%s"
+    with fails("is not approved"), As(ids, "app_human") as c: c.execute(held, (v,))                        # held, but still in the books
+    with fails("has no entry"), As(ids, "app_human") as c: post(c, ids, v, mirror, reverses=e)              # out of the books, but still approved
+    with fails("only an owner"), As(ids, "app_human", user="junior") as c: post(c, ids, v, mirror, by="junior", reverses=e)
+    with fails("another invoice"), As(ids, "app_human") as c: post(c, ids, None, mirror, reverses=e)
+    with fails("not exported"), As(ids, "app_human") as c: c.execute("UPDATE invoice SET state='exported' WHERE id=%s", (v,))
+    with As(ids, "app_human") as c: back = post(c, ids, v, mirror, reverses=e); c.execute(held, (v,))
+    with fails("cannot itself"), As(ids, "app_human") as c: post(c, ids, v, reverses=back)
+    with As(ids, "app_human") as c: c.execute("UPDATE invoice SET state='ready', held_reasons='{}' WHERE id=%s", (v,))
+    with fails("has no entry"), As(ids, "app_human") as c: c.execute("UPDATE invoice SET state='approved' WHERE id=%s", (v,))    # the old entry no longer counts
+    approve(ids, v, corrects=e)
 def test_companies_are_isolated(ids):
     v = new_invoice(ids, "I1", "held", co="B")
     with As(ids, "app_human") as c:
@@ -119,7 +135,14 @@ def test_sign_change_void_sign_file_close(ids):
     with As(ids, "app_human") as c: c.execute("UPDATE invoice SET state='rejected' WHERE id=%s", (o,))
     with fails("figures changed"), As(ids, "app_human") as c: sign(c, ids, snap="0" * 64)
     with fails("only an owner"), As(ids, "app_human", user="junior") as c: sign(c, ids, by="junior")
+    export = "INSERT INTO export_batch(firm_id,company_id,period,batch,sign_off_id,content,sha256,created_by) VALUES(%s,%s,%s,1,gen_random_uuid(),'x',encode(sha256('x'),'hex'),%s)"
+    with fails("sample was not checked"), As(ids, "app_human") as c: sign(c, ids, checked=False)
+    with fails("no valid signature"), As(ids, "app_human") as c: c.execute(export, (ids["firm"], ids["A"], P, ids["owner"]))
     with As(ids, "app_human") as c: sign(c, ids)
+    for q in ("INSERT INTO sample_check DEFAULT VALUES", "INSERT INTO export_batch DEFAULT VALUES", "INSERT INTO export_entry DEFAULT VALUES", "SELECT * FROM export_batch"):
+        with fails("permission denied"), As(ids, "app_worker") as c: c.execute(q)
+    with fails("only an owner"), As(ids, "app_human", user="junior") as c: c.execute(export, (ids["firm"], ids["A"], P, ids["junior"]))
+    with fails("row-level security"), As(ids, "app_human", user="junior") as c: c.execute(export, (ids["firm"], ids["A"], P, ids["owner"]))
     v = new_invoice(ids, "S2"); approve(ids, v)
     live = "SELECT count(*) FROM sign_off WHERE voided_at IS NULL"; fil = "INSERT INTO period_filed(firm_id,company_id,period,receipt_ref,filed_by) VALUES(%s,%s,%s,'r',%s)"; a = (ids["firm"], ids["A"], P, ids["owner"])
     with As(ids, "app_human") as c: assert c.execute(live).fetchone()[0] == 0
