@@ -276,7 +276,7 @@ def test_nothing_of_this_works_without_access(office):
         assert client.patch(base, json=d.body()).status_code == code
         assert client.get(f"{base}/pages/0").status_code == code
         assert client.get(f"{office.url(SERVICES)}/accounts").status_code == code
-        for action, body in (("approve", {"seconds": 1}), ("reject", {"seconds": 1, "reason": "duplicate"}), ("take-back", {})):
+        for action, body in (("approve", {"seconds": 1}), ("reject", {"seconds": 1, "reason": "duplicate"}), ("take-back", {}), ("reverse", {"reason": "x"})):
             assert client.post(f"{base}/{action}", json={"version": 1, **body}).status_code == code
     wrong = f"{office.url(TRADE)}/invoices/{d.id}"             # right person, wrong company
     assert office.owner.get(f"{wrong}/pages/0").status_code == 404

@@ -1,4 +1,4 @@
-"""What a person does with an invoice: look at the page, correct, approve, reject, or take it back.
+"""What a person does with an invoice: look at the page, correct, approve, reject, take it back, or undo an approval.
 
 Every action carries the version of the invoice that the person had on screen. If it changed since, nothing is done."""
 import json
@@ -85,6 +85,10 @@ class Rejection(Approval):
 
 class Version(BaseModel):
     version: int
+
+
+class Reversal(Version):
+    reason: str = Field(min_length=1, max_length=500, pattern=r"\S")
 
 
 # Reading -------------------------------------------------------------------------
@@ -252,9 +256,12 @@ def router(engine: Engine, today: Callable[[], date], allowed: Callable[..., Per
                     ON CONFLICT DO NOTHING"""), {"f": person.firm_id, "c": company, "t": now.supplier_tax_id, "n": new["name"].strip(), "k": new["withholding_kind"]})
             name = c.scalar(text("SELECT name FROM supplier WHERE tax_id = :t"), {"t": now.supplier_tax_id})
             entry = uuid4()
-            c.execute(text("""INSERT INTO journal_entry (id, firm_id, company_id, period, entry_date, journal, label, invoice_id, proposal_id, approved_by)
-                VALUES (:e, :f, :c, :p, :day, 'ACH', :label, :i, :proposal, :u)"""),
-                {"e": entry, "f": person.firm_id, "c": company, "p": period, "day": now.invoice_date, "i": invoice, "u": person.id,
+            # After an approval was undone, the new entry names the one it replaces.
+            replaced = c.scalar(text("""SELECT id FROM journal_entry e WHERE invoice_id = :i AND reverses IS NULL
+                AND NOT EXISTS (SELECT 1 FROM journal_entry n WHERE n.corrects = e.id)"""), {"i": invoice})
+            c.execute(text("""INSERT INTO journal_entry (id, firm_id, company_id, period, entry_date, journal, label, invoice_id, proposal_id, approved_by, corrects)
+                VALUES (:e, :f, :c, :p, :day, 'ACH', :label, :i, :proposal, :u, :replaced)"""),
+                {"replaced": replaced, "e": entry, "f": person.firm_id, "c": company, "p": period, "day": now.invoice_date, "i": invoice, "u": person.id,
                  "label": f"{name}, facture {now.invoice_number}", "proposal": suggested.id if suggested else None})
             for line in lines:
                 c.execute(text("""INSERT INTO journal_line (firm_id, company_id, entry_id, account_code, debit, credit)
@@ -289,5 +296,25 @@ def router(engine: Engine, today: Callable[[], date], allowed: Callable[..., Per
             now = locked(c, company, invoice, body.version, *TAKEN_BACK)
             c.execute(text("UPDATE invoice SET state = 'held', held_reasons = ARRAY[:why], rejected_for = NULL, reject_note = NULL WHERE id = :i"),
                       {"i": invoice, "why": TAKEN_BACK[now.state]})
+
+    @r.post("/invoices/{invoice}/reverse", status_code=204)
+    def reverse(company: UUID, invoice: UUID, person: Allowed, body: Reversal) -> None:
+        """Undoes an approval. Nothing is erased: a mirror entry of the same day cancels the first one, and a person gets the invoice back.
+        The database also forgets what this approval taught, and cancels the signature of the month."""
+        if person.role not in ("owner", "senior"):
+            raise HTTPException(403, "role_not_allowed")
+        with as_person(engine, person.firm_id, person.id, company) as c:
+            locked(c, company, invoice, body.version, "approved", "exported")
+            old = c.execute(text("SELECT * FROM journal_entry WHERE id IN (SELECT live_entry(:c, :i))"), {"c": company, "i": invoice}).one()
+            if c.scalar(text("SELECT count(*) FROM period_filed WHERE period = :p"), {"p": old.period}):
+                raise HTTPException(409, "month_closed")
+            entry = uuid4()
+            c.execute(text("""INSERT INTO journal_entry (id, firm_id, company_id, period, entry_date, journal, label, invoice_id, approved_by, reverses, reason)
+                VALUES (:e, :f, :c, :p, :day, :journal, :label, :i, :u, :old, :reason)"""),
+                {"e": entry, "f": person.firm_id, "c": company, "p": old.period, "day": old.entry_date, "journal": old.journal,
+                 "label": f"Annulation : {old.label}", "i": invoice, "u": person.id, "old": old.id, "reason": body.reason.strip()})
+            c.execute(text("""INSERT INTO journal_line (firm_id, company_id, entry_id, account_code, debit, credit)
+                SELECT firm_id, company_id, :e, account_code, credit, debit FROM journal_line WHERE entry_id = :old ORDER BY id"""), {"e": entry, "old": old.id})
+            c.execute(text("UPDATE invoice SET state = 'held', held_reasons = '{entry_reversed}' WHERE id = :i"), {"i": invoice})
 
     return r

@@ -51,6 +51,8 @@ export type InvoiceDetail = Invoice & {
   proposal: Proposal | null;
   review: { by: string; at: string; changes: Record<string, { read: unknown; kept: unknown }>; confirmed: string[] } | null;
   approval: { by: string; at: string } | null;
+  reversals: { by: string; at: string; reason: string | null }[]; // approvals that were undone
+  month_signed: { by: string; at: string } | null;
 };
 export type Rule = { code: string; value: number; start: string; source: string };
 export type Proposal = {
@@ -97,6 +99,7 @@ export const REASONS: Record<string, string> = {
   not_duplicate: "Une personne a indiqué que ce n’est pas un doublon.",
   set_aside: "Remise en attente par une personne.",
   reopened: "Rejet annulé par une personne.",
+  entry_reversed: "L’approbation a été annulée. Corrigez les valeurs, puis approuvez à nouveau, ou rejetez la facture.",
   nature_unclear: "La nature de l’achat n’est pas claire : aucun compte n’est proposé.",
 };
 
