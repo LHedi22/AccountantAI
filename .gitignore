@@ -9,3 +9,6 @@ next-env.d.ts
 *.tsbuildinfo
 test-results/
 playwright-report/
+
+# AI model files, downloaded on each computer
+models/
