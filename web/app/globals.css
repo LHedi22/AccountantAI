@@ -57,3 +57,56 @@ td small { display: block; margin-top: 0.35rem; }
 .steps { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; list-style: none; margin: 0.4rem 0 0; padding: 0; font-size: 0.875rem; color: var(--muted); }
 .steps .done { color: var(--accent); }
 .steps .failed { color: var(--bad); }
+
+.bar nav { display: flex; gap: 1rem; margin-left: 1rem; }
+.bar nav a { color: var(--accent); }
+.page.full { max-width: 110rem; padding-top: 1rem; }
+td .line { display: block; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.tabs a { padding: 0.35rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); text-decoration: none; }
+.tabs a[aria-current] { border-color: var(--accent); background: var(--accent); color: #fff; }
+kbd { font: 0.75rem ui-monospace, monospace; padding: 0.05rem 0.35rem; margin-left: 0.25rem; border: 1px solid currentColor; border-radius: 4px; opacity: 0.75; }
+.button { display: inline-block; padding: 0.6rem 1rem; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent); color: #fff; text-decoration: none; }
+.button.quiet { background: transparent; color: var(--accent); padding: 0.35rem 0.75rem; }
+button.danger { background: var(--bad); border-color: var(--bad); }
+button.quiet.danger { background: transparent; color: var(--bad); }
+
+.review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(28rem, 40rem); gap: 1.5rem; align-items: start; }
+.paper { position: sticky; top: 0.5rem; }
+.paper.none { padding: 4rem 1rem; text-align: center; background: var(--card); border: 1px solid var(--line); color: var(--muted); }
+.paper .tools { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 0 0 0.5rem; }
+.frame { height: calc(100vh - 5rem); overflow: auto; background: #dfe5e2; border: 1px solid var(--line); }
+.sheet { position: relative; width: 100%; }
+.sheet.large { width: 200%; }
+.sheet img { display: block; width: 100%; height: auto; }
+.mark { position: absolute; border: 3px solid #d97706; background: rgb(251 191 36 / 0.25); border-radius: 3px; pointer-events: none; }
+.panel h1 { margin-bottom: 0.25rem; }
+.panel h1:focus { outline: none; }
+.panel h1 .state { vertical-align: middle; }
+.reasons { margin: 0.75rem 0; padding: 0.75rem 1rem 0.75rem 2rem; background: #fdf1ef; border: 1px solid #ecc8c3; border-radius: 6px; }
+.stale table { opacity: 0.45; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 1rem 0; }
+.reject { display: grid; gap: 0.4rem; padding: 1rem; margin-bottom: 1rem; background: var(--card); border: 1px solid var(--bad); border-radius: 6px; }
+.panel input:not([type="checkbox"], [type="radio"]), .panel select { font: inherit; width: 100%; padding: 0.4rem 0.6rem; border: 1px solid #84908c; border-radius: 6px; background: #fff; }
+.panel form:not(.reject) input:invalid, .panel form:not(.reject) select:invalid { border-color: var(--bad); background: #fdf1ef; }
+.field { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 0.25rem 1rem; padding: 0.5rem 0; border: 0; border-bottom: 1px solid var(--line); margin: 0; }
+.field > label, .field .label { font-weight: 600; padding-top: 0.4rem; }
+fieldset.field .label { float: left; }
+.field small { display: block; margin-top: 0.25rem; color: var(--muted); }
+.field small.good { color: var(--accent); }
+.field small.notice, .field small.doubt { color: var(--bad); }
+.doubt span { display: block; }
+.rates { display: grid; grid-template-columns: 5rem 1fr 1fr auto; gap: 0.5rem; align-items: end; margin-bottom: 0.4rem; }
+.rates label { font-size: 0.8rem; color: var(--muted); }
+.rates small { grid-column: 1 / -1; }
+.use { padding: 0.05rem 0.5rem; font-size: 0.8rem; background: transparent; color: var(--accent); }
+.check { display: flex; gap: 0.5rem; align-items: baseline; margin: 0.35rem 0; }
+.warning { padding: 0.75rem 1rem; background: #fdf1ef; border: 1px solid #ecc8c3; border-radius: 6px; }
+.panel fieldset:not(.field) { margin: 0.75rem 0; border: 1px solid var(--line); border-radius: 6px; }
+#review > button[type="submit"] { margin-top: 0.75rem; }
+.panel details { margin-top: 1.25rem; }
+@media (max-width: 70rem) {
+  .review { grid-template-columns: minmax(0, 1fr); }
+  .paper { position: static; }
+  .frame { height: 60vh; }
+}

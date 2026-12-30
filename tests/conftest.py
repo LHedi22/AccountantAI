@@ -8,6 +8,7 @@ from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 
 from db.migrate import migrate, provision_login
+from office import Office
 
 
 def url_for(parts: dict, **changes) -> str:
@@ -44,3 +45,16 @@ def logins(db_url):
             name = sql.Identifier(conninfo_to_dict(url)["user"])
             c.execute(sql.SQL("DROP OWNED BY {}").format(name))
             c.execute(sql.SQL("DROP ROLE {}").format(name))
+
+
+@pytest.fixture(scope="module")
+def shared(db_url, logins, tmp_path_factory):
+    o = Office(db_url, logins, tmp_path_factory.mktemp("files"))
+    yield o
+    o.app.state.engine.dispose()
+
+
+@pytest.fixture
+def office(shared):
+    shared.clean()
+    return shared

@@ -13,7 +13,7 @@ from datetime import date
 from core.money_rules import RULES, Invoice, VatLine, check
 from core.natures import Meaning, account_for
 
-VERSION = "2"
+VERSION = "3"
 # Reason given when neither reader found a certain value.
 CRITICAL = {"supplier_tax_id": "supplier_tax_id_format", "buyer_tax_id": "buyer_missing", "invoice_number": "number_missing",
             "invoice_date": "date_missing", "net": "amounts_missing", "vat": "amounts_missing", "stamp": "amounts_missing",
@@ -37,6 +37,7 @@ class Supplier:
     past: tuple[tuple[str, int], ...] = ()
     vat_rule: str | None = None
     withholding_kind: str | None = None     # None: a person decides
+    usual: str | None = None                # the account a person asked to always use
 
     @property
     def accounts(self) -> set[str]:
@@ -61,9 +62,14 @@ class Decision:
     state: str
     reasons: list[str]
     account: str | None = None
-    account_from: str | None = None     # history | nature
+    account_from: str | None = None     # person | history | nature
     words: str | None = None            # the words the nature relies on
     invoice: Invoice | None = None      # only when every value is certain
+
+
+def rate_code(rate: str, own_rule: str | None = None) -> str:
+    """The dated rule behind a printed VAT rate, or the supplier's own rule."""
+    return own_rule or VAT_RULES.get(rate, f"vat.{rate}")
 
 
 def same_number(number: str) -> str:
@@ -104,6 +110,16 @@ def bases(seen: Seen | None) -> dict[str, int] | None:
     return out
 
 
+def per_rate(a: dict[str, Seen], b: dict[str, Seen], v: dict[str, str]) -> dict[str, int] | None:
+    """Amount before tax for each VAT rate, only when it is certain. `v` holds the agreed values."""
+    x, y = bases(a.get("lines")), bases(b.get("lines"))
+    if x is not None and x == y:
+        return x
+    if (x is None or y is None) and "net" in v and "vat" in v and len(rates := json.loads(v["vat"])) == 1:
+        return {rate: int(v["net"]) for rate in rates}
+    return None
+
+
 def decide(a: dict[str, Seen], b: dict[str, Seen], company_tax_id: str, today: date,
            supplier: Supplier | None, twin: Twin | None, meaning: Meaning | None = None, rules=RULES) -> tuple[Decision, dict[str, str]]:
     """The state, every reason, and the values both readers agree on."""
@@ -141,19 +157,17 @@ def _exact(a, b, v, company_tax_id, today, supplier, levy, rules) -> tuple[list[
     x, y = bases(a.get("lines")), bases(b.get("lines"))
     if x is not None and y is not None and x != y:
         return ["readers_disagree"], None
+    split = per_rate(a, b, v)
+    if split is None:       # several rates, and no certain product lines to split the net amount
+        return ["amounts_missing" if x is y is None else "readers_disagree"], None
     if x is not None and x == y:
-        per_rate = x
-        if sum(per_rate.values()) != net:
+        if sum(split.values()) != net:
             reasons.append("total_mismatch")
-        if {r for r in per_rate if r != "0"} != {r for r in vat if r != "0"}:
+        if {r for r in split if r != "0"} != {r for r in vat if r != "0"}:
             reasons.append("vat_mismatch")
             noise.add("amounts_missing")        # a rate on one side only leaves an empty amount: said once is enough
-    elif len(vat) == 1:
-        per_rate = {r: net for r in vat}
-    else:                   # several rates, and no certain product lines to split the net amount
-        return ["amounts_missing" if x is y is None else "readers_disagree"], None
     own_rule = supplier.vat_rule if supplier else None
-    lines = [VatLine(per_rate.get(r, 0), own_rule or VAT_RULES.get(r, f"vat.{r}"), vat.get(r, 0)) for r in sorted(set(per_rate) | set(vat))]
+    lines = [VatLine(split.get(r, 0), rate_code(r, own_rule), vat.get(r, 0)) for r in sorted(set(split) | set(vat))]
     total, stamp = int(v["total"]), int(v["stamp"])
     extra = 0
     if levy:
@@ -174,10 +188,11 @@ def _usual(out: Decision, net: int | None, supplier: Supplier | None, meaning: M
     if supplier is None:
         out.reasons.append("new_supplier")
         return
-    amounts = [n for _, n in supplier.past]
-    if net is not None and amounts and (net > UNUSUAL * max(amounts) or net * UNUSUAL < min(amounts)):
+    if net is not None and unusual(net, supplier):
         out.reasons.append("unusual_amount")
-    if len(supplier.accounts) == 1:
+    if supplier.usual:
+        out.account, out.account_from = supplier.usual, "person"
+    elif len(supplier.accounts) == 1:
         out.account, out.account_from = supplier.accounts.pop(), "history"
     elif meaning and not meaning.available:
         out.reasons.append("interpreter_down")
@@ -187,11 +202,16 @@ def _usual(out: Decision, net: int | None, supplier: Supplier | None, meaning: M
         out.reasons.append("nature_unclear")
 
 
+def unusual(net: int, supplier: Supplier) -> bool:
+    amounts = [n for _, n in supplier.past]
+    return bool(amounts) and (net > UNUSUAL * max(amounts) or net * UNUSUAL < min(amounts))
+
+
 def to_interpret(a: dict[str, Seen], b: dict[str, Seen], company_tax_id: str, supplier: Supplier | None) -> list[list[str]]:
     """The descriptions whose meaning must settle the account, as each reader saw them. Empty when no question is needed:
     one usual account, an unknown supplier, an invoice for someone else, or product lines that one reader could not see."""
     buyer = agree(a, b).values.get("buyer_tax_id", company_tax_id)
-    if supplier is None or len(supplier.accounts) < 2 or buyer != company_tax_id:
+    if supplier is None or supplier.usual or len(supplier.accounts) < 2 or buyer != company_tax_id:
         return []
     out = []
     for lines in (a.get("lines"), b.get("lines")):

@@ -1,5 +1,6 @@
 """HTTP API. The person always comes from the session, never from the request."""
 import logging
+from datetime import date
 from typing import Annotated
 from uuid import UUID
 
@@ -10,10 +11,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as AnyHTTPError
 
-from api import invoices, sessions
-from api.database import as_person, make_engine
+from api import invoices, reviews, sessions
+from api.database import as_person, each_company, make_engine
 from api.passwords import MAX_LENGTH
-from api.sessions import Person
+from api.sessions import Person, company_guard
 from api.settings import Settings
 
 COOKIE = "accountantai_session"
@@ -35,6 +36,11 @@ class CompanyOut(BaseModel):
     id: UUID
     name: str
     tax_id: str
+
+
+class BoardRow(CompanyOut):
+    states: dict[str, int]          # number of invoices in each state
+    signed_until: date | None       # last month with a valid signature
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -100,6 +106,19 @@ def create_app(settings: Settings) -> FastAPI:
             rows = c.execute(text("SELECT id, name, tax_id FROM company ORDER BY name")).all()
         return [CompanyOut(**r._mapping) for r in rows]
 
+    @app.get("/v1/board")
+    def board(person: Signed) -> list[BoardRow]:
+        with as_person(engine, person.firm_id, person.id) as c:
+            return [BoardRow(**x._mapping, states=dict(c.execute(text("SELECT state, count(*) FROM invoice GROUP BY state")).all()),
+                             signed_until=c.scalar(text("SELECT max(period) FROM sign_off WHERE voided_at IS NULL")))
+                    for x in each_company(c)]
+
+    @app.get("/v1/inbox")
+    def inbox(person: Signed) -> list[reviews.InboxRow]:
+        """Every invoice that waits for this person, in all their companies: held ones first."""
+        with as_person(engine, person.firm_id, person.id) as c:
+            return reviews.in_order([row for x in each_company(c) for row in reviews.waiting(c, x.id, x.name)])
+
     @app.get("/v1/companies/{company}")
     def company_file(company: UUID, person: Signed) -> CompanyOut:
         with as_person(engine, person.firm_id, person.id, company) as c:
@@ -109,7 +128,9 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(403, "company_not_allowed")
         return CompanyOut(**row._mapping)
 
-    app.include_router(invoices.router(engine, settings.files_dir, signed_in))
+    allowed = company_guard(engine, signed_in)
+    app.include_router(invoices.router(engine, settings.files_dir, allowed))
+    app.include_router(reviews.router(engine, settings.today, allowed))
     return app
 
 

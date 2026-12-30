@@ -3,7 +3,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import UUID
 
-from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy import Connection, Engine, Row, create_engine, text
 
 
 def make_engine(url: str) -> Engine:
@@ -28,3 +28,10 @@ def as_person(engine: Engine, firm: UUID, user: UUID, company: UUID | None = Non
                        "set_config('app.company_id', :c, true)"),
                   {"f": str(firm), "u": str(user), "c": str(company or "")})
         yield c
+
+
+def each_company(c: Connection) -> Iterator[Row]:
+    """Takes a person's request through their companies, one at a time. The database never shows two at once."""
+    for company in c.execute(text("SELECT id, name, tax_id FROM company ORDER BY name")).all():
+        c.execute(text("SELECT set_config('app.company_id', :c, true)"), {"c": str(company.id)})
+        yield company

@@ -1,16 +1,21 @@
 """Sign-in with email and password, and the sessions it opens."""
 import hashlib
+import logging
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Annotated
 from uuid import UUID
 
+from fastapi import Depends, HTTPException
 from sqlalchemy import Engine, text
 
-from api.database import as_auth
+from api.database import as_auth, as_person
 from api.passwords import DECOY, matches
 
 MAX_FAILURES, WINDOW_MINUTES = 5, 15
 SESSION_HOURS, IDLE_MINUTES = 12, 60
+log = logging.getLogger("accountantai")
 
 
 class WrongCredentials(Exception):
@@ -80,3 +85,14 @@ def sign_out(engine: Engine, token: str) -> None:
     with as_auth(engine) as c:
         c.execute(text("UPDATE user_session SET revoked_at = now() WHERE token_sha256 = :t AND revoked_at IS NULL"),
                   {"t": _sha256(token)})
+
+
+def company_guard(engine: Engine, signed_in: Callable[..., Person]) -> Callable[..., Person]:
+    """The signed-in person, only if they may open the company named in the address."""
+    def allowed(company: UUID, person: Annotated[Person, Depends(signed_in)]) -> Person:
+        with as_person(engine, person.firm_id, person.id, company) as c:
+            if c.scalar(text("SELECT count(*) FROM company WHERE id = :c"), {"c": company}) != 1:
+                log.warning("user %s refused for company %s", person.id, company)
+                raise HTTPException(403, "company_not_allowed")
+        return person
+    return allowed

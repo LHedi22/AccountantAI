@@ -1,12 +1,12 @@
 import { amount, day, type Proposal, ruleName, ruleValue } from "../../../../../lib/invoices";
 
-/** The suggested entry, the withholding tax to expect, and every dated rule behind them. */
-export function ProposedEntry({ proposal }: { proposal: Proposal }) {
+/** The suggested or posted entry, the withholding tax to expect, and every dated rule behind them. */
+export function ProposedEntry({ proposal, posted, stale }: { proposal: Proposal; posted: boolean; stale: boolean }) {
   const { lines, withholding, reasons } = proposal;
   return (
-    <section>
-      <h2>Écriture proposée</h2>
-      <p>Rien n’est comptabilisé. Une personne doit vérifier et approuver cette écriture.</p>
+    <section className={stale ? "stale" : undefined}>
+      <h2>{posted ? "Écriture comptabilisée" : "Écriture proposée"}</h2>
+      {stale && <p className="notice">Vous avez modifié des valeurs : cette écriture n’est plus à jour. Vérifiez les valeurs pour la recalculer.</p>}
       <div className="scroll">
         <table>
           <thead>

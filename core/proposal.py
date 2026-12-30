@@ -7,7 +7,7 @@ from datetime import date
 from core.invoice_checks import Decision, Supplier
 from core.money_rules import RULES, Invoice, Rule, RuleError, find, purchase_entry, withholding
 
-VERSION = "1"
+VERSION = "2"
 
 
 @dataclass
@@ -22,14 +22,18 @@ def propose(decision: Decision, supplier: Supplier, today: date, rules=RULES) ->
     invoice = decision.invoice
     if decision.state != "ready" or invoice is None or decision.account is None:
         return None
-    lines = [{"account": a, "debit": d, "credit": c} for a, d, c in purchase_entry(invoice, decision.account)]
-    used = [find(l.rate_code, invoice.issued, rules) for l in invoice.lines]
+    return build(invoice, decision.account, supplier.withholding_kind, today,
+                 {"from": decision.account_from, "words": decision.words, "past": sum(a == decision.account for a, _ in supplier.past)}, rules=rules)
+
+
+def build(invoice: Invoice, account: str, withholding_kind: str | None, today: date, why: dict, deductible: bool = True, rules=RULES) -> Proposal:
+    """The entry of an invoice that passed the exact checks. `why` says where the account comes from."""
+    lines = [{"account": a, "debit": d, "credit": c} for a, d, c in purchase_entry(invoice, account, deductible)]
+    used = {l.rate_code: find(l.rate_code, invoice.issued, rules) for l in invoice.lines}
     if invoice.stamp:
-        used.append(find("stamp.invoice", invoice.issued, rules))
-    withheld, more = _withheld(invoice, supplier.withholding_kind, today, rules)
-    account = {"from": decision.account_from, "words": decision.words,
-               "past": sum(a == decision.account for a, _ in supplier.past)}
-    return Proposal(lines, withheld, {"account": account, "rules": [_shown(r) for r in used + more]})
+        used["stamp.invoice"] = find("stamp.invoice", invoice.issued, rules)
+    withheld, more = _withheld(invoice, withholding_kind, today, rules)
+    return Proposal(lines, withheld, {"account": why, "rules": [_shown(r) for r in [*used.values(), *more]]})
 
 
 def _withheld(invoice: Invoice, kind: str | None, today: date, rules) -> tuple[dict, list[Rule]]:

@@ -36,6 +36,7 @@ services:
       WEB_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
       INSECURE_LOCALHOST_COOKIE: "yes" # localhost has no HTTPS; remove this for any real deployment
       FILES_DIR: /files
+      DEMO_TODAY: &demo-today "2027-01-20" # the demo invoices need this date; remove it for any real use
     volumes: ["files:/files"]
     networks: [inside]
     healthcheck:
@@ -61,7 +62,7 @@ services:
     environment: &worker-environment
       WORKER_DATABASE_URL: postgresql://accountantai_worker:${WORKER_DB_PASSWORD}@db:5432/accountantai
       FILES_DIR: /files
-      DEMO_TODAY: "2027-01-20" # the demo invoices need this date; remove it for any real use
+      DEMO_TODAY: *demo-today
     volumes: ["files:/files:ro"]
     networks: [inside]
     mem_limit: 3g

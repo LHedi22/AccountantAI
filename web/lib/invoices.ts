@@ -14,23 +14,49 @@ export type Invoice = {
   vat: number | null;
   stamp: number | null;
   total: number | null;
+  rejected_for: string | null;
+  reject_note: string | null;
   duplicate_of: string | null;
   duplicate_of_name: string | null;
   steps: Partial<Record<"open" | "read_a" | "read_b" | "interpret" | "check", Step>> | null;
 };
-export type Reading = { value: unknown; seen: string | null };
-export type InvoiceDetail = Invoice & {
-  fields: { field: string; a: Reading | null; b: Reading | null; agreed: boolean }[];
+export type InboxRow = Pick<
+  Invoice,
+  "id" | "file_name" | "received_at" | "state" | "reasons" | "supplier_tax_id" | "supplier_name" | "invoice_number" | "invoice_date" | "total"
+> & { company_id: string; company_name: string };
+export type Account = { code: string; label: string };
+export type Reading = { value: unknown; seen: string | null; page: number | null; box: [number, number, number, number] | null };
+export type Field = { field: string; a: Reading | null; b: Reading | null; agreed: boolean };
+/** What the review form starts with. Null: a person must fill it in. */
+export type Form = {
+  supplier_tax_id: string | null;
+  buyer_tax_id: string | null;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  vat_lines: { rate: string; base: number | null; vat: number | null }[];
+  stamp: number | null;
+  total: number | null;
   account: string | null;
-  account_from: "history" | "nature" | null;
+  deductible?: boolean;
+  always?: boolean;
+  new_supplier?: { name: string; withholding_kind: string | null } | null;
+};
+export type InvoiceDetail = Invoice & {
+  pages: { page: number; width: number; height: number }[];
+  fields: Field[];
+  form: Form;
+  account: string | null;
+  account_from: "person" | "history" | "nature" | null;
   words: string | null;
   proposal: Proposal | null;
+  review: { by: string; at: string; changes: Record<string, { read: unknown; kept: unknown }>; confirmed: string[] } | null;
+  approval: { by: string; at: string } | null;
 };
 export type Rule = { code: string; value: number; start: string; source: string };
 export type Proposal = {
   lines: { account: string; label: string | null; debit: number; credit: number }[];
   withholding: { decided_by: "person" } | { decided_by: "rule"; amount: number; base: number; paid_on: string };
-  reasons: { account: { past: number }; rules: Rule[] };
+  reasons: { account: { from: string; words: string | null; past: number }; rules: Rule[] };
 };
 
 export const STATES: Record<Invoice["state"], string> = {
@@ -67,7 +93,30 @@ export const REASONS: Record<string, string> = {
   new_supplier: "Fournisseur inconnu pour cette société : aucun compte n’est proposé.",
   unusual_amount: "Montant inhabituel pour ce fournisseur.",
   interpreter_down: "Le service qui interprète les descriptions n’a pas répondu ou n’est pas configuré : une personne doit choisir le compte. Vous pouvez aussi relancer la lecture.",
+  original_rejected: "Cette facture était écartée comme copie d’une autre, qui a été rejetée : vérifiez si c’est la bonne.",
+  not_duplicate: "Une personne a indiqué que ce n’est pas un doublon.",
+  set_aside: "Remise en attente par une personne.",
+  reopened: "Rejet annulé par une personne.",
   nature_unclear: "La nature de l’achat n’est pas claire : aucun compte n’est proposé.",
+};
+
+export const REJECTIONS: Record<string, string> = {
+  supplier_error: "Erreur du fournisseur : facture corrigée à demander",
+  wrong_company: "Adressée à une autre société",
+  duplicate: "Déjà comptabilisée",
+  unreadable: "Illisible : nouvelle photo à demander",
+  not_an_invoice: "Ce n’est pas une facture d’achat",
+  other: "Autre raison",
+};
+
+/** Withholding kinds that a person may give to a new supplier. */
+export const KINDS: Record<string, string> = {
+  supplier_20: "Biens et services, fournisseur imposé à 20 %",
+  supplier_10: "Biens et services, fournisseur imposé à 10 %",
+  supplier_other: "Biens et services, autre fournisseur",
+  rent: "Loyers",
+  fees_3: "Honoraires, taux réduit",
+  fees_10: "Honoraires",
 };
 
 const RULES: Record<string, string> = {
@@ -103,5 +152,18 @@ export function amount(millimes: number | null): string {
   const whole = String(Math.trunc(millimes / 1000)).replace(/\B(?=(\d{3})+$)/g, "\u202f");
   return `${whole},${String(millimes % 1000).padStart(3, "0")}`;
 }
+
+/** The way a value read on the page is written on screen. */
+export function shown(field: string, value: unknown): string {
+  if (["net", "stamp", "total", "fodec"].includes(field)) return amount(Number(value));
+  if (field === "vat")
+    return Object.entries(JSON.parse(String(value)) as Record<string, number>)
+      .map(([rate, vat]) => `${amount(vat)} (${rate} %)`)
+      .join(" + ");
+  return field === "invoice_date" ? day(String(value)) : String(value);
+}
+
+/** Date and time in Tunisia. */
+export const moment = (iso: string) => new Date(iso).toLocaleString("fr-FR", { timeZone: "Africa/Tunis", dateStyle: "short", timeStyle: "short" });
 
 export const day = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
