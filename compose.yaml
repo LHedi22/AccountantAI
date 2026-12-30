@@ -1,0 +1,52 @@
+# Runs the whole demo on this computer. Every port is bound to 127.0.0.1, so nothing is reachable from outside.
+name: accountantai
+
+services:
+  db:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: accountantai
+      POSTGRES_PASSWORD: ${ADMIN_DB_PASSWORD:?copy .env.example to .env first}
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U postgres -d accountantai
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  setup: # updates the database and the demo users, then stops
+    build: { context: ., dockerfile: deploy/api.Dockerfile }
+    command: sh -c "python -m db.migrate && python -m db.seed_demo"
+    environment:
+      ADMIN_DATABASE_URL: postgresql://postgres:${ADMIN_DB_PASSWORD}@db:5432/accountantai
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?missing in .env}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?missing in .env}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?choose a demo password in .env}
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: { context: ., dockerfile: deploy/api.Dockerfile }
+    environment:
+      API_DATABASE_URL: postgresql+psycopg://accountantai_api:${API_DB_PASSWORD}@db:5432/accountantai
+      WEB_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      INSECURE_LOCALHOST_COOKIE: "yes" # localhost has no HTTPS; remove this for any real deployment
+    healthcheck:
+      test: python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+  web:
+    build: { context: web, dockerfile: ../deploy/web.Dockerfile }
+    environment:
+      API_URL: http://api:8000
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  db:
