@@ -3,7 +3,7 @@
 A platform that helps accountants in Tunisia handle more companies, at the same accuracy. AI reads and suggests.
 Exact rules calculate. A person approves every entry and signs every month.
 
-**Status:** demo in progress, milestone 7 of 8 (final verification, signature and export). Use invented data only. Never load a real
+**Status:** demo ready to rehearse on the demo laptop. The steps are in the [demo guide](DEMO.md). Use invented data only. Never load a real
 client document into this version.
 
 ## Run it on your computer
@@ -42,7 +42,7 @@ Inside Docker, reader A runs on the processor and can take about a minute or mor
 today is always 20 January 2027 (`DEMO_TODAY` in `compose.yaml`).
 
 To stop, press Ctrl+C. To erase the demo database and the uploaded files, and start again, run `docker compose down --volumes`.
-Do this too if you change a database password in `.env` after the first start.
+Do this too if you change a database password in `.env` after the first start. To go back to a prepared demo instead, see the [demo guide](DEMO.md).
 
 ## Reviewing an invoice
 

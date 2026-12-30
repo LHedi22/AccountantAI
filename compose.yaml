@@ -29,6 +29,16 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
+  demo: # only when asked: "docker compose run --rm demo save" or "reset". See db/demo.py
+    profiles: [demo]
+    build: { context: ., dockerfile: deploy/api.Dockerfile }
+    entrypoint: python -m db.demo
+    environment:
+      ADMIN_DATABASE_URL: postgresql://postgres:${ADMIN_DB_PASSWORD}@db:5432/accountantai
+    networks: [inside]
+    depends_on:
+      db: { condition: service_healthy }
+
   api:
     build: { context: ., dockerfile: deploy/api.Dockerfile }
     environment:
