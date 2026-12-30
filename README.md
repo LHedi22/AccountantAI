@@ -3,7 +3,7 @@
 A platform that helps accountants in Tunisia handle more companies, at the same accuracy. AI reads and suggests.
 Exact rules calculate. A person approves every entry and signs every month.
 
-**Status:** demo in progress, milestone 5 of 8 (account suggestions and tax rules). Use invented data only. Never load a real
+**Status:** demo in progress, milestone 6 of 8 (board, inbox and invoice review). Use invented data only. Never load a real
 client document into this version.
 
 ## Run it on your computer
@@ -36,11 +36,34 @@ Open a company and drop invoices from `evaluation/demo/files/`. Each one is read
 | À vérifier | At least one check failed. Every reason is shown, and a doubtful value is left empty |
 | Doublon | The same invoice is already there |
 
+"À revoir" lists what waits for you in every company: doubts first, then large amounts. See [reviewing an invoice](#reviewing-an-invoice).
+
 Inside Docker, reader A runs on the processor and can take about a minute or more a page. The other steps take seconds. In the demo,
 today is always 20 January 2027 (`DEMO_TODAY` in `compose.yaml`).
 
 To stop, press Ctrl+C. To erase the demo database and the uploaded files, and start again, run `docker compose down --volumes`.
 Do this too if you change a database password in `.env` after the first start.
+
+## Reviewing an invoice
+
+The page is on the left. The values, the suggested entry and the reasons are on the right. Choose a field to see its place on the page.
+A field is empty when the two readers do not agree. Both readings are then shown under it, and you pick one or type the value.
+
+| Key | Effect |
+|---|---|
+| `C` | Go to the first value to check |
+| `Entrée`, in a field | Check the values. The entry is calculated again |
+| `Échap` | Leave a field |
+| `A`, then `Entrée` | Approve, and post the entry that is on screen |
+| `R` | Reject, with a reason |
+| `S` | Next invoice of this company |
+
+- Typed values meet the same exact checks as read ones. Nobody can approve a total that does not add up, a VAT amount that does not match
+  the dated rate, or an invoice for another company. If the invoice itself is wrong, reject it.
+- A new supplier, an unusual amount and a cash payment over the limit need a confirmation by name.
+- If you change the account, "Toujours utiliser ce compte" makes it the suggestion for this supplier's next invoices, after you approve.
+- Rejecting an invoice brings its copies back to "À revoir". A rejection can be undone. An approval cannot: reversing an entry is not
+  built yet.
 
 ## The LLM key
 
@@ -66,8 +89,8 @@ invented invoices only.
 | Folder | Contents |
 |---|---|
 | `web/` | Screens, in French (Next.js) |
-| `api/` | Sign-in, sessions, company access and uploads (FastAPI) |
-| `core/` | Money rules, invoice checks, account table and suggested entry, with no access to network or database |
+| `api/` | Sign-in, sessions, company access, uploads and reviews (FastAPI) |
+| `core/` | Money rules, checks of read and typed values, account table and suggested entry, with no access to network or database |
 | `storage/` | Uploaded files, in a local folder |
 | `db/` | Database definition, in numbered files, and the demo users |
 | `workers/intake/` | Opens a file and refuses an unreadable one |
@@ -105,6 +128,8 @@ The tests create their own databases and delete them, so your demo data is not t
   line, three times. All answers must agree and quote the description, and [a table](core/natures.py) turns the nature into an account.
 - Tax rates come from the `tax_rule` table, each with its dates and source. Without exactly one approved rate for the date, the invoice is held.
 - A ready invoice gets a row in `proposal`: the entry, the withholding tax to expect, and every rule used. It is never the books.
+- What a person changes goes in `review`, with the value before and after. Approval posts the last entry shown, in `journal_entry`.
+- `open` also makes a picture of each page. The browser gets this picture, never the uploaded file.
 - Limits: 10 MB a file, one page an invoice, PDF, JPEG or PNG.
 
 These demo settings must be confirmed on real invoices: the sharpness limit in `workers/intake`, and in `core/invoice_checks.py`

@@ -1,10 +1,13 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import type { Invoice } from "./invoices";
 
 const COOKIE = "accountantai_session";
 
 export type Person = { full_name: string; email: string; role: "owner" | "senior" | "assistant" };
 export type Company = { id: string; name: string; tax_id: string };
+
+export type BoardRow = Company & { states: Partial<Record<Invoice["state"], number>>; signed_until: string | null };
 
 /** Reads from the API as the signed-in person. Sends them to the sign-in page if the session has ended. */
 export async function read<T>(path: string): Promise<T> {

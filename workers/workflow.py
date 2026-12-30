@@ -20,7 +20,7 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date
 from pathlib import Path
 from uuid import UUID
 
@@ -30,6 +30,7 @@ from psycopg.types.range import Range
 
 import storage
 from core import invoice_checks, proposal
+from core.clock import clock
 from core.invoice_checks import Seen, Supplier, Twin
 from core.money_rules import Rule
 from core.natures import Meaning
@@ -136,10 +137,15 @@ class Worker:
 
     def open(self, c, job: Job) -> None:
         from workers import intake      # opens files, which the interpreter's process never does
-        found = intake.inspect(self.file(c, job))
+        file = self.file(c, job)
+        found, pictures = intake.inspect(file), intake.pictures(file)
         with self.company(c, job):
             self.start_reading(c, job)
             c.execute("UPDATE document SET page_count=%s WHERE id=(SELECT document_id FROM invoice WHERE id=%s)", (found.page_count, job.invoice_id))
+            for n, (jpeg, width, height) in enumerate(pictures):
+                c.execute("INSERT INTO document_page (firm_id, company_id, document_id, page, width, height, jpeg) "
+                          "SELECT firm_id, company_id, document_id, %s, %s, %s, %s FROM invoice WHERE id=%s ON CONFLICT DO NOTHING",
+                          (n, width, height, jpeg, job.invoice_id))
             if found.problem:
                 self.settle(c, job, "held", [found.problem])
             else:
@@ -222,7 +228,7 @@ class Worker:
         return [Rule(*row) for row in rows]
 
     def supplier(self, c, tax_id: str) -> Supplier | None:
-        row = c.execute("SELECT vat_rule, withholding_kind FROM supplier WHERE tax_id=%s", (tax_id,)).fetchone()
+        row = c.execute("SELECT vat_rule, withholding_kind, usual_account FROM supplier WHERE tax_id=%s", (tax_id,)).fetchone()
         if row is None:
             return None
         past = c.execute("SELECT account_code, net FROM past_purchase WHERE supplier_tax_id=%s ORDER BY ref", (tax_id,)).fetchall()
@@ -273,14 +279,6 @@ class Worker:
             else:
                 self.start_reading(c, job)
                 self.settle(c, job, "held", ["processing_failed"])
-
-
-def clock(fixed: str | None) -> Callable[[], date]:
-    """Today in Tunisia (UTC+1 all year), or the fixed day of the demo."""
-    if fixed:
-        day = date.fromisoformat(fixed)
-        return lambda: day
-    return lambda: datetime.now(timezone(timedelta(hours=1))).date()
 
 
 def main(steps: list[str]) -> None:

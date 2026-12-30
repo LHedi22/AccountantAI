@@ -1,6 +1,5 @@
 """Uploading invoices and following them until they are ready, held or duplicate."""
 import json
-import logging
 from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
@@ -15,15 +14,14 @@ from sqlalchemy import Connection, Engine, text
 
 import storage
 from api.database import as_person
+from api.reviews import current_run, last_review, prefilled, seen_in
 from api.sessions import Person
-from core.invoice_checks import CRITICAL, Seen, agree
-
-log = logging.getLogger("accountantai")
+from core.invoice_checks import CRITICAL, agree
 
 LIST = """
     SELECT i.id, d.original_name AS file_name, d.received_at, i.state, i.held_reasons AS reasons, i.version,
            i.supplier_tax_id, s.name AS supplier_name, i.invoice_number, i.invoice_date, i.net, i.vat, i.stamp, i.total,
-           i.duplicate_of, o.original_name AS duplicate_of_name, d.media_type, d.page_count,
+           i.rejected_for, i.reject_note, i.duplicate_of, o.original_name AS duplicate_of_name, d.media_type, d.page_count,
            (SELECT jsonb_object_agg(j.step, j.state) FROM workflow_job j WHERE j.run_id = r.run_id) AS steps
     FROM invoice i JOIN document d ON d.id = i.document_id
     LEFT JOIN supplier s ON s.tax_id = i.supplier_tax_id
@@ -51,6 +49,8 @@ class InvoiceRow(BaseModel):
     vat: int | None
     stamp: int | None
     total: int | None
+    rejected_for: str | None
+    reject_note: str | None
     duplicate_of: UUID | None
     duplicate_of_name: str | None
     media_type: str
@@ -85,12 +85,34 @@ class ProposalOut(BaseModel):
     reasons: dict[str, Any]         # where the account comes from, and every dated rule used
 
 
+class PageOut(BaseModel):
+    page: int
+    width: int
+    height: int
+
+
+class ReviewOut(BaseModel):
+    by: str
+    at: datetime
+    changes: dict[str, Any]         # each value the person changed: read, kept
+    confirmed: list[str]
+
+
+class ApprovalOut(BaseModel):
+    by: str
+    at: datetime
+
+
 class InvoiceOut(InvoiceRow):
+    pages: list[PageOut]
     fields: list[FieldOut]
+    form: dict[str, Any]            # what the review form starts with: agreed values only, or what a person typed
     account: str | None             # only a suggestion
-    account_from: str | None        # history | nature
+    account_from: str | None        # person | history | nature
     words: str | None
-    proposal: ProposalOut | None    # only for an invoice that passed every check
+    proposal: ProposalOut | None    # only for an invoice that passed every check. A person's review replaces the platform's entry
+    review: ReviewOut | None
+    approval: ApprovalOut | None
 
 
 class Again(BaseModel):
@@ -103,15 +125,8 @@ def file_name(header: str) -> str:
     return name[:200] or "sans nom"
 
 
-def router(engine: Engine, files: Path, signed_in: Callable[..., Person]) -> APIRouter:
+def router(engine: Engine, files: Path, allowed: Callable[..., Person]) -> APIRouter:
     r = APIRouter(prefix="/v1/companies/{company}")
-
-    def allowed(company: UUID, person: Annotated[Person, Depends(signed_in)]) -> Person:
-        with as_person(engine, person.firm_id, person.id, company) as c:
-            if c.scalar(text("SELECT count(*) FROM company WHERE id = :c"), {"c": company}) != 1:
-                log.warning("user %s refused for company %s", person.id, company)
-                raise HTTPException(403, "company_not_allowed")
-        return person
 
     Allowed = Annotated[Person, Depends(allowed)]
 
@@ -163,21 +178,23 @@ def router(engine: Engine, files: Path, signed_in: Callable[..., Person]) -> API
             row = c.execute(text(LIST + " WHERE i.id = :i"), {"i": invoice}).one_or_none()
             if row is None:
                 raise HTTPException(404, "invoice_not_found")
-            run = c.scalar(text("SELECT run_id FROM workflow_job WHERE invoice_id = :i ORDER BY id DESC LIMIT 1"), {"i": invoice})
+            run = current_run(c, invoice)
             result = c.scalar(text("SELECT result FROM workflow_job WHERE run_id = :r AND step = 'check'"), {"r": run}) or {}
-            readings = c.execute(text("""SELECT reader, field, value, seen, page,
-                CASE WHEN box IS NOT NULL THEN ARRAY[lower(box[1]), lower(box[2]), upper(box[1]) - 1, upper(box[2]) - 1] END AS box
-                FROM field_reading WHERE run_id = :r"""), {"r": run}).all()
-            proposal = c.execute(text("SELECT lines, withholding, reasons FROM proposal WHERE run_id = :r"), {"r": run}).one_or_none()
+            seen, by = seen_in(c, run)
+            review = last_review(c, run)
+            proposal = review or c.execute(text("SELECT lines, withholding, reasons FROM proposal WHERE run_id = :r"), {"r": run}).one_or_none()
             labels = dict(c.execute(text("SELECT code, label FROM account")).all()) if proposal else {}
-        by = {"A": {}, "B": {}}
-        for x in readings:
-            by[x.reader][x.field] = x
-        seen = {k: {f: Seen(x.value, x.seen or "", x.box is not None) for f, x in v.items()} for k, v in by.items()}
+            pages = c.execute(text("""SELECT page, width, height FROM document_page p JOIN invoice i ON i.document_id = p.document_id
+                WHERE i.id = :i ORDER BY page"""), {"i": invoice}).all()
+            approval = c.execute(text("""SELECT u.full_name AS by, e.approved_at AS at FROM journal_entry e JOIN app_user u ON u.id = e.approved_by
+                WHERE e.invoice_id = :i ORDER BY e.approved_at LIMIT 1"""), {"i": invoice}).one_or_none()
         agreed = agree(seen["A"], seen["B"]).values
         names = [*CRITICAL, *sorted((by["A"].keys() | by["B"].keys()) - CRITICAL.keys())]
         out = lambda x: x and ReadingOut(value=x.value, seen=x.seen, page=x.page, box=x.box)
         return InvoiceOut(**row._mapping, account=result.get("account"), account_from=result.get("account_from"), words=result.get("words"),
+                          pages=[PageOut(**p._mapping) for p in pages], form=review.typed if review else prefilled(seen, result),
+                          review=review and ReviewOut(by=review.by, at=review.reviewed_at, changes=review.changes, confirmed=review.confirmed),
+                          approval=approval and ApprovalOut(**approval._mapping),
                           proposal=proposal and ProposalOut(lines=[EntryLine(**l, label=labels.get(l["account"])) for l in proposal.lines],
                                                             withholding=proposal.withholding, reasons=proposal.reasons),
                           fields=[FieldOut(field=f, a=out(by["A"].get(f)), b=out(by["B"].get(f)), agreed=f in agreed) for f in names])

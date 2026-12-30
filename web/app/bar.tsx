@@ -10,6 +10,10 @@ export function Bar({ person }: { person: Person }) {
       <Link href="/">
         <strong>AccountantAI</strong>
       </Link>
+      <nav>
+        <Link href="/">Tableau de bord</Link>
+        <Link href="/a-revoir">À revoir</Link>
+      </nav>
       <span className="who">
         {person.full_name} · {ROLES[person.role]}
       </span>
