@@ -3,7 +3,7 @@
 A platform that helps accountants in Tunisia handle more companies, at the same accuracy. AI reads and suggests.
 Exact rules calculate. A person approves every entry and signs every month.
 
-**Status:** demo in progress, milestone 1 of 8 (database and sign-in). Use invented data only. Never load a real
+**Status:** demo in progress, milestone 2 of 8 (demo invoices). Use invented data only. Never load a real
 client document into this version.
 
 ## Run it on your computer
@@ -38,10 +38,16 @@ Do this too if you change a database password in `.env` after the first start.
 | `api/` | Sign-in, sessions and company access (FastAPI) |
 | `core/` | Money rules, with no access to network or database |
 | `db/` | Database definition, in numbered files, and the demo users |
+| `evaluation/` | 30 invented invoices and their correct answers |
 | `deploy/` | Docker files |
 | `tests/` | Automated tests |
 
 Workers, readers and the LLM gateway arrive in later milestones.
+
+## The demo invoices
+
+`evaluation/demo/files` holds 30 invented purchase invoices for the three demo companies: digital PDFs, scans and phone
+photos. 18 are clean and 12 contain a planted situation. [The list](evaluation/demo/README.md) says what must happen to each.
 
 ## Run the tests
 

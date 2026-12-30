@@ -101,7 +101,8 @@ def check(inv: Invoice, company_tax_id: str, today: date, known: set[tuple[str, 
     try:
         for l in inv.lines:
             # Printed VAT may differ by one millime when a supplier rounds each product line.
-            if l.base > 0 and abs(apply_bp(l.base, rule(l.rate_code, inv.issued)) - l.vat) > 1:
+            # A levy such as FODEC joins the VAT base, which this version cannot compute. The item is held above.
+            if not inv.extra_taxes and l.base > 0 and abs(apply_bp(l.base, rule(l.rate_code, inv.issued)) - l.vat) > 1:
                 r.held.append("vat_mismatch"); break
         if inv.stamp not in (0, rule("stamp.invoice", inv.issued)): r.held.append("stamp_mismatch")
         net = sum(l.base for l in inv.lines)
