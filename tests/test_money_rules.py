@@ -23,6 +23,8 @@ def test_cash_limit_exact():
     b = inv(lines=[VatLine(4_999_999, "vat.standard", 950_000)], total=5_950_999, paid_in_cash=True)
     assert held(a) == ["cash_limit"] and held(b) == []
 def test_unsupported_tax_held(): assert held(inv(extra_taxes=20_000, total=2_401_000)) == ["unsupported_tax"]
+def test_fodec_is_not_reported_as_a_vat_error():      # VAT applies to 1,010 here, which is correct
+    assert held(inv(lines=[VatLine(1_000_000, "vat.standard", 191_900)], extra_taxes=10_000, total=1_202_900)) == ["unsupported_tax"]
 def test_missing_rule_stops(): assert "rule_missing" in held(inv(issued=date(2017, 6, 1)))
 def test_rule_changes_on_the_day():
     assert rule("vat.lawyer", date(2026, 12, 31)) == 1900 and rule("vat.lawyer", date(2027, 1, 1)) == 700

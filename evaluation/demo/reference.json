@@ -1,0 +1,386 @@
+{
+ "today": "2027-01-20",
+ "accounts": {
+  "401": "Fournisseurs d'exploitation",
+  "4366": "TVA déductible",
+  "601": "Achats de matières premières",
+  "606": "Achats non stockés de matières et fournitures",
+  "607": "Achats de marchandises",
+  "613": "Locations",
+  "615": "Entretien et réparations",
+  "622": "Honoraires",
+  "623": "Publicité",
+  "624": "Transports",
+  "625": "Déplacements et missions",
+  "626": "Frais postaux et de télécommunications",
+  "6654": "Droits de timbre"
+ },
+ "companies": [
+  {
+   "tax_id": "0000001AAM000",
+   "name": "Comptoir Démo Négoce",
+   "suppliers": [
+    {
+     "tax_id": "0000101BAM000",
+     "name": "Électro Exemple Import",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "607",
+       "net": 1450000
+      },
+      {
+       "account": "607",
+       "net": 2300000
+      },
+      {
+       "account": "607",
+       "net": 1900000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000102CAM000",
+     "name": "Grossiste Exemple Central",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "607",
+       "net": 1100000
+      },
+      {
+       "account": "607",
+       "net": 2640000
+      },
+      {
+       "account": "607",
+       "net": 5600000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000103DAM000",
+     "name": "Transports Exemple Sahel",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "624",
+       "net": 185000
+      },
+      {
+       "account": "624",
+       "net": 420000
+      },
+      {
+       "account": "624",
+       "net": 310000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000104EAM000",
+     "name": "Papeterie Exemple du Lac",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "606",
+       "net": 210000
+      },
+      {
+       "account": "606",
+       "net": 465000
+      },
+      {
+       "account": "606",
+       "net": 330000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000105FAM000",
+     "name": "Courrier Exemple Express",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "626",
+       "net": 76000
+      },
+      {
+       "account": "626",
+       "net": 171000
+      },
+      {
+       "account": "626",
+       "net": 118000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000109KAP000",
+     "name": "Quincaillerie Exemple",
+     "withholding_kind": "supplier_other",
+     "past_entries": [
+      {
+       "account": "606",
+       "net": 84000
+      },
+      {
+       "account": "615",
+       "net": 350000
+      },
+      {
+       "account": "607",
+       "net": 290000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000111MAM000",
+     "name": "Fabrique Exemple Mobilier",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "607",
+       "net": 800000
+      },
+      {
+       "account": "607",
+       "net": 1400000
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "tax_id": "0000002BAM000",
+   "name": "Démo Services Conseil",
+   "suppliers": [
+    {
+     "tax_id": "0000107HAM000",
+     "name": "Immobilière Exemple",
+     "withholding_kind": null,
+     "past_entries": [
+      {
+       "account": "613",
+       "net": 1200000
+      },
+      {
+       "account": "613",
+       "net": 1200000
+      },
+      {
+       "account": "613",
+       "net": 1200000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000106GAP000",
+     "name": "Cabinet Maître Exemple",
+     "withholding_kind": null,
+     "past_entries": [
+      {
+       "account": "622",
+       "net": 450000
+      },
+      {
+       "account": "622",
+       "net": 900000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000116SAM000",
+     "name": "Hôtel Exemple Sfax",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "625",
+       "net": 140000
+      },
+      {
+       "account": "625",
+       "net": 420000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000104EAM000",
+     "name": "Papeterie Exemple du Lac",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "606",
+       "net": 95000
+      },
+      {
+       "account": "606",
+       "net": 260000
+      },
+      {
+       "account": "606",
+       "net": 180000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000105FAM000",
+     "name": "Courrier Exemple Express",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "626",
+       "net": 38000
+      },
+      {
+       "account": "626",
+       "net": 85500
+      }
+     ]
+    },
+    {
+     "tax_id": "0000108JAM000",
+     "name": "Clim Exemple Services",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "606",
+       "net": 240000
+      },
+      {
+       "account": "615",
+       "net": 160000
+      },
+      {
+       "account": "606",
+       "net": 95000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000110LAM000",
+     "name": "Imprimerie Exemple",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "623",
+       "net": 280000
+      },
+      {
+       "account": "623",
+       "net": 520000
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "tax_id": "0000003CAM000",
+   "name": "Café Démo",
+   "suppliers": [
+    {
+     "tax_id": "0000112NAM000",
+     "name": "Torréfaction Exemple",
+     "withholding_kind": "supplier_other",
+     "past_entries": [
+      {
+       "account": "601",
+       "net": 950000
+      },
+      {
+       "account": "601",
+       "net": 1900000
+      },
+      {
+       "account": "601",
+       "net": 1330000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000113PAM000",
+     "name": "Gaz Exemple Distribution",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "606",
+       "net": 110000
+      },
+      {
+       "account": "606",
+       "net": 176000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000115RAM000",
+     "name": "Épicerie Exemple Gros",
+     "withholding_kind": "supplier_20",
+     "past_entries": [
+      {
+       "account": "601",
+       "net": 88000
+      },
+      {
+       "account": "601",
+       "net": 240000
+      },
+      {
+       "account": "601",
+       "net": 196000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000114QAP000",
+     "name": "Pâtisserie Exemple Gros",
+     "withholding_kind": "supplier_other",
+     "past_entries": [
+      {
+       "account": "601",
+       "net": 210000
+      },
+      {
+       "account": "601",
+       "net": 345000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000117TAP000",
+     "name": "Machines Café Exemple",
+     "withholding_kind": "supplier_other",
+     "past_entries": [
+      {
+       "account": "615",
+       "net": 120000
+      },
+      {
+       "account": "615",
+       "net": 480000
+      }
+     ]
+    },
+    {
+     "tax_id": "0000107HAM000",
+     "name": "Immobilière Exemple",
+     "withholding_kind": null,
+     "past_entries": [
+      {
+       "account": "613",
+       "net": 1850000
+      },
+      {
+       "account": "613",
+       "net": 1850000
+      },
+      {
+       "account": "613",
+       "net": 1850000
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
