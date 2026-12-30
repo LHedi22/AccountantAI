@@ -1,8 +1,11 @@
 """Creates the invented demo firm, its two users and three companies. Run: python -m db.seed_demo
 
 Safe to run again: it adds what is missing and resets both demo passwords to DEMO_PASSWORD.
+DEMO_REFERENCE names the file with each company's accounts, known suppliers and past purchases.
 """
+import json
 import os
+from pathlib import Path
 
 import psycopg
 
@@ -18,7 +21,7 @@ COMPANIES = [("Comptoir Démo Négoce", "0000001AAM000"),
 ASSISTANT_SEES = {"0000001AAM000"}      # the second user must not see the other two
 
 
-def seed(url: str, password: str) -> None:
+def seed(url: str, password: str, reference: Path | None = None) -> None:
     with psycopg.connect(url) as c:
         row = c.execute("SELECT id FROM firm WHERE name=%s", (FIRM,)).fetchone()
         firm = (row or c.execute("INSERT INTO firm (name) VALUES (%s) RETURNING id", (FIRM,)).fetchone())[0]
@@ -40,8 +43,24 @@ def seed(url: str, password: str) -> None:
             for role, user in users.items():
                 if role == "owner" or tax_id in ASSISTANT_SEES:
                     c.execute("INSERT INTO company_access VALUES (%s,%s,%s) ON CONFLICT DO NOTHING", (firm, company, user))
+        if reference:
+            _known(c, firm, json.loads(reference.read_text(encoding="utf-8")))
+
+
+def _known(c: psycopg.Connection, firm, known: dict) -> None:
+    for entry in known["companies"]:
+        company = c.execute("SELECT id FROM company WHERE firm_id=%s AND tax_id=%s", (firm, entry["tax_id"])).fetchone()[0]
+        for code, label in known["accounts"].items():
+            c.execute("INSERT INTO account VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING", (firm, company, code, label))
+        for s in entry["suppliers"]:
+            c.execute("INSERT INTO supplier (firm_id, company_id, tax_id, name, withholding_kind, vat_rule) VALUES (%s,%s,%s,%s,%s,%s) "
+                      "ON CONFLICT DO NOTHING", (firm, company, s["tax_id"], s["name"], s["withholding_kind"], s["vat_rule"]))
+            for n, past in enumerate(s["past_entries"], 1):
+                c.execute("INSERT INTO past_purchase (firm_id, company_id, supplier_tax_id, ref, account_code, net) VALUES (%s,%s,%s,%s,%s,%s) "
+                          "ON CONFLICT DO NOTHING", (firm, company, s["tax_id"], f"demo-{n}", past["account"], past["net"]))
 
 
 if __name__ == "__main__":
-    seed(os.environ["ADMIN_DATABASE_URL"], os.environ["DEMO_PASSWORD"])
+    seed(os.environ["ADMIN_DATABASE_URL"], os.environ["DEMO_PASSWORD"],
+         Path(os.environ["DEMO_REFERENCE"]) if os.environ.get("DEMO_REFERENCE") else None)
     print("Demo users ready:", ", ".join(u[0] for u in USERS))

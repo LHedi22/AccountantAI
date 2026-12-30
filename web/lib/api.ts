@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 const COOKIE = "accountantai_session";
 
@@ -15,6 +15,7 @@ export async function read<T>(path: string): Promise<T> {
     cache: "no-store",
   });
   if (answer.status === 401) redirect("/connexion");
+  if (answer.status === 403 || answer.status === 404 || answer.status === 422) notFound();
   if (!answer.ok) throw new Error(`API answered ${answer.status} for ${path}`);
   return answer.json() as Promise<T>;
 }

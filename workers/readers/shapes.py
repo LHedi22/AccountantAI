@@ -35,3 +35,4 @@ class Reading:
     reader: str
     fields: dict[str, Value] = field(default_factory=dict)      # a field that was not found is absent
     lines: list[Line] = field(default_factory=list)
+    version: str = ""

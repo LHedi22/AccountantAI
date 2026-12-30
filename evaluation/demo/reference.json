@@ -24,6 +24,7 @@
      "tax_id": "0000101BAM000",
      "name": "Électro Exemple Import",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "607",
@@ -43,6 +44,7 @@
      "tax_id": "0000102CAM000",
      "name": "Grossiste Exemple Central",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "607",
@@ -62,6 +64,7 @@
      "tax_id": "0000103DAM000",
      "name": "Transports Exemple Sahel",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "624",
@@ -81,6 +84,7 @@
      "tax_id": "0000104EAM000",
      "name": "Papeterie Exemple du Lac",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "606",
@@ -100,6 +104,7 @@
      "tax_id": "0000105FAM000",
      "name": "Courrier Exemple Express",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "626",
@@ -119,6 +124,7 @@
      "tax_id": "0000109KAP000",
      "name": "Quincaillerie Exemple",
      "withholding_kind": "supplier_other",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "606",
@@ -138,6 +144,7 @@
      "tax_id": "0000111MAM000",
      "name": "Fabrique Exemple Mobilier",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "607",
@@ -159,6 +166,7 @@
      "tax_id": "0000107HAM000",
      "name": "Immobilière Exemple",
      "withholding_kind": null,
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "613",
@@ -178,6 +186,7 @@
      "tax_id": "0000106GAP000",
      "name": "Cabinet Maître Exemple",
      "withholding_kind": null,
+     "vat_rule": "vat.lawyer",
      "past_entries": [
       {
        "account": "622",
@@ -193,6 +202,7 @@
      "tax_id": "0000116SAM000",
      "name": "Hôtel Exemple Sfax",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "625",
@@ -208,6 +218,7 @@
      "tax_id": "0000104EAM000",
      "name": "Papeterie Exemple du Lac",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "606",
@@ -227,6 +238,7 @@
      "tax_id": "0000105FAM000",
      "name": "Courrier Exemple Express",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "626",
@@ -242,6 +254,7 @@
      "tax_id": "0000108JAM000",
      "name": "Clim Exemple Services",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "606",
@@ -261,6 +274,7 @@
      "tax_id": "0000110LAM000",
      "name": "Imprimerie Exemple",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "623",
@@ -282,6 +296,7 @@
      "tax_id": "0000112NAM000",
      "name": "Torréfaction Exemple",
      "withholding_kind": "supplier_other",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "601",
@@ -301,6 +316,7 @@
      "tax_id": "0000113PAM000",
      "name": "Gaz Exemple Distribution",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "606",
@@ -316,6 +332,7 @@
      "tax_id": "0000115RAM000",
      "name": "Épicerie Exemple Gros",
      "withholding_kind": "supplier_20",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "601",
@@ -335,6 +352,7 @@
      "tax_id": "0000114QAP000",
      "name": "Pâtisserie Exemple Gros",
      "withholding_kind": "supplier_other",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "601",
@@ -350,6 +368,7 @@
      "tax_id": "0000117TAP000",
      "name": "Machines Café Exemple",
      "withholding_kind": "supplier_other",
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "615",
@@ -365,6 +384,7 @@
      "tax_id": "0000107HAM000",
      "name": "Immobilière Exemple",
      "withholding_kind": null,
+     "vat_rule": null,
      "past_entries": [
       {
        "account": "613",

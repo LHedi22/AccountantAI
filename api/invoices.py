@@ -1,0 +1,181 @@
+"""Uploading invoices and following them until they are ready, held or duplicate."""
+import json
+import logging
+from collections.abc import Callable
+from datetime import date, datetime
+from pathlib import Path
+from typing import Annotated, Any
+from urllib.parse import unquote
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel
+from sqlalchemy import Connection, Engine, text
+
+import storage
+from api.database import as_person
+from api.sessions import Person
+from core.invoice_checks import CRITICAL, Seen, agree
+
+log = logging.getLogger("accountantai")
+
+LIST = """
+    SELECT i.id, d.original_name AS file_name, d.received_at, i.state, i.held_reasons AS reasons, i.version,
+           i.supplier_tax_id, s.name AS supplier_name, i.invoice_number, i.invoice_date, i.net, i.vat, i.stamp, i.total,
+           i.duplicate_of, o.original_name AS duplicate_of_name, d.media_type, d.page_count,
+           (SELECT jsonb_object_agg(j.step, j.state) FROM workflow_job j WHERE j.run_id = r.run_id) AS steps
+    FROM invoice i JOIN document d ON d.id = i.document_id
+    LEFT JOIN supplier s ON s.tax_id = i.supplier_tax_id
+    LEFT JOIN invoice t ON t.id = i.duplicate_of LEFT JOIN document o ON o.id = t.document_id
+    LEFT JOIN LATERAL (SELECT run_id FROM workflow_job WHERE invoice_id = i.id ORDER BY id DESC LIMIT 1) r ON true"""
+
+
+class Uploaded(BaseModel):
+    id: UUID
+    already_there: bool
+
+
+class InvoiceRow(BaseModel):
+    id: UUID
+    file_name: str
+    received_at: datetime
+    state: str
+    reasons: list[str]
+    version: int
+    supplier_tax_id: str | None
+    supplier_name: str | None
+    invoice_number: str | None
+    invoice_date: date | None
+    net: int | None                 # every amount is in millimes
+    vat: int | None
+    stamp: int | None
+    total: int | None
+    duplicate_of: UUID | None
+    duplicate_of_name: str | None
+    media_type: str
+    page_count: int | None
+    steps: dict[str, str] | None    # open, read_a, read_b, check: waiting, running, done or failed
+
+
+class ReadingOut(BaseModel):
+    value: Any                      # None: the reader was not certain
+    seen: str | None
+    page: int | None
+    box: list[int] | None           # x0, y0, x1, y1 in ten-thousandths of the page
+
+
+class FieldOut(BaseModel):
+    field: str
+    a: ReadingOut | None
+    b: ReadingOut | None
+    agreed: bool
+
+
+class InvoiceOut(InvoiceRow):
+    fields: list[FieldOut]
+    account: str | None             # only a suggestion
+    account_from: str | None
+    words: str | None
+
+
+class Again(BaseModel):
+    version: int
+
+
+def file_name(header: str) -> str:
+    """The name is only shown, never used as a path."""
+    name = "".join(ch for ch in unquote(header) if ch.isprintable()).replace("\\", "/").rsplit("/", 1)[-1].strip()
+    return name[:200] or "sans nom"
+
+
+def router(engine: Engine, files: Path, signed_in: Callable[..., Person]) -> APIRouter:
+    r = APIRouter(prefix="/v1/companies/{company}")
+
+    def allowed(company: UUID, person: Annotated[Person, Depends(signed_in)]) -> Person:
+        with as_person(engine, person.firm_id, person.id, company) as c:
+            if c.scalar(text("SELECT count(*) FROM company WHERE id = :c"), {"c": company}) != 1:
+                log.warning("user %s refused for company %s", person.id, company)
+                raise HTTPException(403, "company_not_allowed")
+        return person
+
+    Allowed = Annotated[Person, Depends(allowed)]
+
+    def request_run(c: Connection, person: Person, company: UUID, invoice: UUID) -> None:
+        c.execute(text("INSERT INTO workflow_job (firm_id, company_id, invoice_id, run_id, step) VALUES (:f, :c, :i, gen_random_uuid(), 'open')"),
+                  {"f": person.firm_id, "c": company, "i": invoice})
+
+    def store(person: Person, company: UUID, name: str, content: bytes) -> Uploaded:
+        """The file first, then its record. A file without a record is harmless; the opposite is not."""
+        sha, key, media = storage.save(files, person.firm_id, company, content)
+        with as_person(engine, person.firm_id, person.id, company) as c:
+            document = c.scalar(text("""INSERT INTO document (firm_id, company_id, sha256, storage_key, media_type, original_name)
+                VALUES (:f, :c, :sha, :key, :media, :name) ON CONFLICT (company_id, sha256) DO NOTHING RETURNING id"""),
+                {"f": person.firm_id, "c": company, "sha": sha, "key": key, "media": media, "name": name})
+            if document is None:
+                return Uploaded(already_there=True, id=c.scalar(
+                    text("SELECT i.id FROM invoice i JOIN document d ON d.id = i.document_id WHERE d.sha256 = :sha"), {"sha": sha}))
+            invoice = c.scalar(text("INSERT INTO invoice (firm_id, company_id, document_id) VALUES (:f, :c, :d) RETURNING id"),
+                               {"f": person.firm_id, "c": company, "d": document})
+            c.execute(text("SELECT audit('document.received', :i, CAST(:detail AS jsonb))"),
+                      {"i": str(invoice), "detail": json.dumps({"sha256": sha})})
+            request_run(c, person, company, invoice)
+        return Uploaded(id=invoice, already_there=False)
+
+    @r.post("/documents", status_code=201)
+    async def upload(company: UUID, person: Allowed, request: Request, response: Response,
+                     x_file_name: Annotated[str, Header(max_length=2000)] = "") -> Uploaded:
+        """The body is the file itself. Sending the same file again changes nothing."""
+        content = bytearray()
+        async for part in request.stream():
+            content += part
+            if len(content) > storage.MAX_BYTES:
+                raise HTTPException(413, "file_too_large")
+        if storage.kind(bytes(content[:16])) is None:
+            raise HTTPException(415, "file_type_not_accepted")
+        out = await run_in_threadpool(store, person, company, file_name(x_file_name), bytes(content))
+        if out.already_there:
+            response.status_code = 200
+        return out
+
+    @r.get("/invoices")
+    def invoices(company: UUID, person: Allowed) -> list[InvoiceRow]:
+        with as_person(engine, person.firm_id, person.id, company) as c:
+            return [InvoiceRow(**x._mapping) for x in c.execute(text(LIST + " ORDER BY d.received_at DESC, i.id LIMIT 500"))]
+
+    @r.get("/invoices/{invoice}")
+    def one_invoice(company: UUID, invoice: UUID, person: Allowed) -> InvoiceOut:
+        with as_person(engine, person.firm_id, person.id, company) as c:
+            row = c.execute(text(LIST + " WHERE i.id = :i"), {"i": invoice}).one_or_none()
+            if row is None:
+                raise HTTPException(404, "invoice_not_found")
+            run = c.scalar(text("SELECT run_id FROM workflow_job WHERE invoice_id = :i ORDER BY id DESC LIMIT 1"), {"i": invoice})
+            result = c.scalar(text("SELECT result FROM workflow_job WHERE run_id = :r AND step = 'check'"), {"r": run}) or {}
+            readings = c.execute(text("""SELECT reader, field, value, seen, page,
+                CASE WHEN box IS NOT NULL THEN ARRAY[lower(box[1]), lower(box[2]), upper(box[1]) - 1, upper(box[2]) - 1] END AS box
+                FROM field_reading WHERE run_id = :r"""), {"r": run}).all()
+        by = {"A": {}, "B": {}}
+        for x in readings:
+            by[x.reader][x.field] = x
+        seen = {k: {f: Seen(x.value, x.seen or "", x.box is not None) for f, x in v.items()} for k, v in by.items()}
+        agreed = agree(seen["A"], seen["B"]).values
+        names = [*CRITICAL, *sorted((by["A"].keys() | by["B"].keys()) - CRITICAL.keys())]
+        out = lambda x: x and ReadingOut(value=x.value, seen=x.seen, page=x.page, box=x.box)
+        return InvoiceOut(**row._mapping, account=result.get("account"), account_from=result.get("account_from"), words=result.get("words"),
+                          fields=[FieldOut(field=f, a=out(by["A"].get(f)), b=out(by["B"].get(f)), agreed=f in agreed) for f in names])
+
+    @r.post("/invoices/{invoice}/read-again", status_code=202)
+    def read_again(company: UUID, invoice: UUID, person: Allowed, body: Again) -> None:
+        """A held invoice goes through every step again, for example after a reader was down."""
+        with as_person(engine, person.firm_id, person.id, company) as c:
+            now = c.execute(text("SELECT state, version FROM invoice WHERE id = :i FOR UPDATE"), {"i": invoice}).one_or_none()
+            if now is None:
+                raise HTTPException(404, "invoice_not_found")
+            if now.version != body.version:
+                raise HTTPException(409, "version_changed")
+            if now.state != "held":
+                raise HTTPException(409, "invoice_not_held")
+            c.execute(text("UPDATE invoice SET state = 'reading', held_reasons = '{}' WHERE id = :i"), {"i": invoice})
+            request_run(c, person, company, invoice)
+
+    return r

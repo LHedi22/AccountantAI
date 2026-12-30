@@ -15,7 +15,7 @@ def images(path: Path) -> list[Image.Image]:
     if path.suffix.lower() == ".pdf":
         with pdfium.PdfDocument(path) as doc:
             return [p.render(scale=DPI / 72).to_pil().convert("RGB") for p in doc]
-    return [ImageOps.exif_transpose(Image.open(path)).convert("RGB")]
+    return [ImageOps.exif_transpose(Image.open(path, formats=("JPEG", "PNG"))).convert("RGB")]
 
 
 def text_inside(path: Path) -> list[Line]:

@@ -9,6 +9,7 @@ services:
       POSTGRES_PASSWORD: ${ADMIN_DB_PASSWORD:?copy .env.example to .env first}
     ports: ["127.0.0.1:5433:5432"]
     volumes: ["db:/var/lib/postgresql"]
+    networks: [default, inside] # default is only for the port above
     healthcheck:
       test: pg_isready -h 127.0.0.1 -U postgres -d accountantai
       interval: 2s
@@ -23,6 +24,8 @@ services:
       API_DB_PASSWORD: ${API_DB_PASSWORD:?missing in .env}
       WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?missing in .env}
       DEMO_PASSWORD: ${DEMO_PASSWORD:?choose a demo password in .env}
+      DEMO_REFERENCE: /app/demo/reference.json
+    networks: [inside]
     depends_on:
       db: { condition: service_healthy }
 
@@ -32,6 +35,9 @@ services:
       API_DATABASE_URL: postgresql+psycopg://accountantai_api:${API_DB_PASSWORD}@db:5432/accountantai
       WEB_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
       INSECURE_LOCALHOST_COOKIE: "yes" # localhost has no HTTPS; remove this for any real deployment
+      FILES_DIR: /files
+    volumes: ["files:/files"]
+    networks: [inside]
     healthcheck:
       test: python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
       interval: 3s
@@ -45,8 +51,52 @@ services:
     environment:
       API_URL: http://api:8000
     ports: ["127.0.0.1:3000:3000"]
+    networks: [default, inside]
     depends_on:
       api: { condition: service_healthy }
 
+  worker: # every step except reader A
+    build: &worker { context: ., dockerfile: deploy/worker.Dockerfile }
+    command: open read_b check
+    environment: &worker-environment
+      WORKER_DATABASE_URL: postgresql://accountantai_worker:${WORKER_DB_PASSWORD}@db:5432/accountantai
+      FILES_DIR: /files
+      DEMO_TODAY: "2027-01-20" # the demo invoices need this date; remove it for any real use
+    volumes: ["files:/files:ro"]
+    networks: [inside]
+    mem_limit: 3g
+    restart: unless-stopped
+    depends_on: &after-setup
+      setup: { condition: service_completed_successfully }
+
+  worker-a: # hands pages to reader A, one at a time
+    build: *worker
+    command: read_a
+    environment:
+      <<: *worker-environment
+      READER_A_URL: http://reader-a:8118
+    volumes: ["files:/files:ro"]
+    networks: [inside]
+    mem_limit: 1g
+    restart: unless-stopped
+    depends_on:
+      <<: *after-setup
+      reader-a: { condition: service_healthy }
+
+  reader-a:
+    build: { context: deploy, dockerfile: reader-a.Dockerfile }
+    healthcheck:
+      test: curl -fs http://127.0.0.1:8118/health
+      interval: 5s
+      timeout: 3s
+      retries: 60
+    networks: [inside]
+    restart: unless-stopped
+
+networks:
+  inside: # no way out: uploaded files are opened here, and pages never leave this computer
+    internal: true
+
 volumes:
   db:
+  files:
