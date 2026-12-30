@@ -2,9 +2,9 @@
 import pytest
 from PIL import Image
 
-from evaluation.readers.report import ANSWERS, not_right
+from evaluation.readers.report import ANSWERS, not_right, together
 from evaluation.readers.run import FILES
-from evaluation.readers.score import marks, values
+from evaluation.readers.score import CRITICAL, marks, values
 from workers.readers import fields, pages, reader_a
 from workers.readers.shapes import Line, Reading
 
@@ -28,6 +28,18 @@ def test_kept_readings_of_reader_b(name):
     assert set(misses.values()) == {"empty"}        # never a wrong value
     assert {k for f, k in misses if f == "comptoir/11.pdf"} == {"total"}            # the smudge
     assert {f for f, _ in misses} == {"comptoir/11.pdf", "comptoir/12.jpg", "cafe/30.jpg"}
+
+
+def test_kept_readings_of_reader_a():
+    misses = not_right("a")
+    assert {k for k, m in misses.items() if m == "wrong" and k[1] in CRITICAL} == set()
+    assert {f for f, k in misses if k in CRITICAL} == {"comptoir/11.pdf", "cafe/30.jpg"}
+
+
+def test_the_two_readers_never_agree_on_a_wrong_critical_value():
+    counts = together("a", "b").values()
+    assert sum(c["agreed_wrong"] for c in counts) == 0
+    assert sum(c["person"] for c in counts) == 10       # 8 on the blurred photo, the smudged total, one tax ID
 
 
 def row(label, value, y, x=.6):

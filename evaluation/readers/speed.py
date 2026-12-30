@@ -17,7 +17,7 @@ SAMPLE = ("comptoir/02.pdf", "comptoir/03.pdf", "comptoir/04.jpg")
 def main() -> None:
     for name, read in (("B", reader_b.read), ("A", reader_a.read)):
         try:
-            read(FILES / SAMPLE[1])         # the first page also loads the model, so it is not counted
+            read(FILES / "comptoir/08.pdf")      # the first page also loads the model, so it is not counted
         except reader_a.ReaderDown as e:
             print(f"Reader {name} is not running: {e}")
             continue
