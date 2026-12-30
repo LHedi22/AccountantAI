@@ -3,7 +3,7 @@
 A platform that helps accountants in Tunisia handle more companies, at the same accuracy. AI reads and suggests.
 Exact rules calculate. A person approves every entry and signs every month.
 
-**Status:** demo in progress, milestone 4 of 8 (upload and checks). Use invented data only. Never load a real
+**Status:** demo in progress, milestone 5 of 8 (account suggestions and tax rules). Use invented data only. Never load a real
 client document into this version.
 
 ## Run it on your computer
@@ -12,13 +12,14 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/), star
 
 1. Copy `.env.example` to a new file named `.env`.
 2. In `.env`, set `DEMO_PASSWORD` to a password of your choice, 12 characters or more.
-3. In this folder, run:
+3. Optional: in `.env`, paste a Claude API key after `ANTHROPIC_API_KEY=`. See [the LLM key](#the-llm-key).
+4. In this folder, run:
 
    ```
    docker compose up --build
    ```
 
-4. Open <http://localhost:3000>. The first start downloads about 4 GB, including the 1.8 GB model of reader A.
+5. Open <http://localhost:3000>. The first start downloads about 4 GB, including the 1.8 GB model of reader A.
 
 | Demo user | Sees |
 |---|---|
@@ -31,7 +32,7 @@ Open a company and drop invoices from `evaluation/demo/files/`. Each one is read
 
 | State | Meaning |
 |---|---|
-| Prête à revoir | Both readers agree and every check passed. A person must still review and approve it |
+| Prête à revoir | Both readers agree and every check passed. The entry is suggested. A person must still review and approve it |
 | À vérifier | At least one check failed. Every reason is shown, and a doubtful value is left empty |
 | Doublon | The same invoice is already there |
 
@@ -41,23 +42,41 @@ today is always 20 January 2027 (`DEMO_TODAY` in `compose.yaml`).
 To stop, press Ctrl+C. To erase the demo database and the uploaded files, and start again, run `docker compose down --volumes`.
 Do this too if you change a database password in `.env` after the first start.
 
+## The LLM key
+
+Most invoices need no LLM: the supplier's past purchases settle the account. For the others, such as "Entretien clim bureau" from a
+supplier who sells and repairs, Claude is asked what the expense is. Without a key, these invoices are held for a person and everything
+else works.
+
+1. Sign in at <https://platform.claude.com>, add a small credit, and create a key at <https://platform.claude.com/settings/keys>.
+2. Paste it in `.env`, after `ANTHROPIC_API_KEY=`. This file stays on your computer. This repository is public, so never put the key anywhere else.
+3. Run `docker compose up --build` again. Open a held invoice and press "Relancer la lecture".
+
+To compare the LLM with the correct answers on all 30 invoices (90 calls, about $1):
+
+```
+uv run --env-file .env python -m evaluation.interpreter
+```
+
+Only the product descriptions are sent, with long numbers and email addresses removed. The service is outside Tunisia, so use it with
+invented invoices only.
+
 ## Folders
 
 | Folder | Contents |
 |---|---|
 | `web/` | Screens, in French (Next.js) |
 | `api/` | Sign-in, sessions, company access and uploads (FastAPI) |
-| `core/` | Money rules and invoice checks, with no access to network or database |
+| `core/` | Money rules, invoice checks, account table and suggested entry, with no access to network or database |
 | `storage/` | Uploaded files, in a local folder |
 | `db/` | Database definition, in numbered files, and the demo users |
 | `workers/intake/` | Opens a file and refuses an unreadable one |
 | `workers/readers/` | The two invoice readers |
+| `workers/llm_gateway/` | The only code that may use an LLM |
 | `workers/workflow.py` | Takes each invoice from step to step |
 | `evaluation/` | 30 invented invoices, their correct answers, and the [reading test](evaluation/readers/README.md) |
 | `deploy/` | Docker files |
 | `tests/` | Automated tests |
-
-The other workers and the LLM gateway arrive in later milestones.
 
 ## The demo invoices
 
@@ -78,14 +97,19 @@ The tests create their own databases and delete them, so your demo data is not t
 
 ## How an invoice is processed
 
-`open` (count pages, measure sharpness) → `read_a` and `read_b`, separately → `check` ([the rules](core/invoice_checks.py)).
+`open` (count pages, measure sharpness) → `read_a` and `read_b`, separately → `interpret`, only when needed → `check` ([the rules](core/invoice_checks.py)).
 
 - The queue is the `workflow_job` table. A step saves its result and requests the next one in one transaction.
 - A failed step is tried again after 5, 20 and 60 seconds. Then a person gets the invoice, with "Relancer la lecture" to start over.
+- The account comes from the supplier's past purchases. If they went to several accounts, `interpret` asks the LLM for the nature of each
+  line, three times. All answers must agree and quote the description, and [a table](core/natures.py) turns the nature into an account.
+- Tax rates come from the `tax_rule` table, each with its dates and source. Without exactly one approved rate for the date, the invoice is held.
+- A ready invoice gets a row in `proposal`: the entry, the withholding tax to expect, and every rule used. It is never the books.
 - Limits: 10 MB a file, one page an invoice, PDF, JPEG or PNG.
 
 These demo settings must be confirmed on real invoices: the sharpness limit in `workers/intake`, and in `core/invoice_checks.py`
-the factor 3 for an unusual amount and the short list of words that suggest an account.
+the factor 3 for an unusual amount. An accountant must confirm the account codes and
+every rate in `core/money_rules.py`, which come from published summaries.
 
 ## Rules for changing the database
 

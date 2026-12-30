@@ -10,6 +10,7 @@ import pytest
 from PIL import Image
 
 from core.money_rules import apply_bp, check, parse_tnd, valid_tax_id, withholding
+from core.natures import NATURES, NOT_SURE
 from db.seed_demo import COMPANIES as SEEDED
 from evaluation.demo import build, render
 from evaluation.demo.catalogue import ACCOUNTS, CLOCK, COMPANIES, HISTORY, INVOICES, NOT_A_CLIENT, SUPPLIERS
@@ -73,6 +74,12 @@ def test_expected_answer_is_consistent(inv):
         assert inv.withheld == withholding(inv.total - inv.stamp, supplier.withholding_kind, CLOCK)
     else:
         assert inv.withheld is None
+
+
+def test_the_nature_table_leads_to_the_written_account():
+    assert {i.nature for i in INVOICES} == NATURES.keys() | {NOT_SURE}
+    assert all(NATURES[i.nature][0] == i.account for i in INVOICES if i.account)
+    assert {account for account, _ in NATURES.values()} <= ACCOUNTS.keys()
 
 
 def test_json_files_match_the_catalogue():

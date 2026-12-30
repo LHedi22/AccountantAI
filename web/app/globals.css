@@ -12,6 +12,9 @@
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
 h1 { font-size: 1.5rem; margin: 0 0 1.25rem; }
 
+h2 { font-size: 1.15rem; margin: 2rem 0 0.5rem; }
+h3 { font-size: 1rem; margin: 1.25rem 0 0.25rem; }
+summary { cursor: pointer; color: var(--accent); }
 button { font: inherit; padding: 0.6rem 1rem; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; }
 button:disabled { opacity: 0.6; cursor: default; }
 button.quiet { background: transparent; color: var(--accent); padding: 0.35rem 0.75rem; }

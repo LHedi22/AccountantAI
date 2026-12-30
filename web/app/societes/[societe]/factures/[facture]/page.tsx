@@ -2,6 +2,7 @@ import Link from "next/link";
 import { type Person, read } from "../../../../../lib/api";
 import { amount, day, type InvoiceDetail, type Reading, reason, STATES } from "../../../../../lib/invoices";
 import { Bar } from "../../../../bar";
+import { ProposedEntry } from "./proposal";
 import { ReadAgain } from "./read-again";
 
 const NAMES: Record<string, string> = {
@@ -62,9 +63,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ societ
         {invoice.account && (
           <p>
             Compte probable : <strong>{invoice.account}</strong>,{" "}
-            {invoice.account_from === "words" ? `d’après le mot « ${invoice.words} »` : "d’après les achats précédents chez ce fournisseur"}.
+            {invoice.account_from === "nature" ? `d’après les mots « ${invoice.words} »` : "d’après les achats précédents chez ce fournisseur"}.
           </p>
         )}
+        {invoice.proposal && <ProposedEntry proposal={invoice.proposal} />}
+        <h2>Valeurs lues</h2>
         <div className="scroll">
           <table>
             <thead>

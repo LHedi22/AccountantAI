@@ -23,6 +23,9 @@ test("a clean invoice goes through both readers and becomes ready", async ({ pag
   await row.getByRole("link", { name: "01.pdf" }).click();
   await expect(page.getByRole("row", { name: /^Total TTC/ })).toHaveText(/(2\u202f381,000){3}/);
   await expect(page.getByText("Compte probable : 607")).toBeVisible();
+  await expect(page.getByRole("row", { name: /^4366/ })).toContainText("380,000");
+  await expect(page.getByRole("row", { name: /^401/ })).toContainText("2\u202f381,000");
+  await expect(page.getByText("23,800 TND")).toBeVisible();
 });
 
 test("a blurred photo is held, and a file of another type is refused", async ({ page }) => {

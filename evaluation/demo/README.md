@@ -51,13 +51,13 @@ Amounts in the JSON files are whole millimes. In `answers.json`:
 
 - `also_accepted` lists reasons that may appear instead of the expected one, or with it. For invoice 11, `amounts_missing` was added
   after the reading test: both readers see the same invalid total, so nothing differs between them and the total stays empty.
-- `withholding` assumes full payment on 20 January 2027. `decided_by: person` means the rate is not in `core/money_rules.py`,
-  which is the case for rent and professional fees.
+- `withholding` assumes full payment on 20 January 2027. `decided_by: person` means the supplier's file does not say
+  which rate applies. This is the case for the landlord and the lawyer.
 
 ## What an accountant must confirm
 
 - The VAT rate used for each product, and the account codes.
-- The withholding rates for rent and professional fees.
+- Every rate in `core/money_rules.py`, and which withholding rate applies to rent and professional fees.
 - Whether VAT applies to the net amount plus FODEC, as in invoice 09.
 
 ## Limits

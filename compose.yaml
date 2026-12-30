@@ -83,6 +83,16 @@ services:
       <<: *after-setup
       reader-a: { condition: service_healthy }
 
+  interpreter: # asks the LLM what an expense is, only when past purchases do not settle it
+    build: { context: ., dockerfile: deploy/interpreter.Dockerfile }
+    environment:
+      WORKER_DATABASE_URL: postgresql://accountantai_worker:${WORKER_DB_PASSWORD}@db:5432/accountantai
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    networks: [default, inside] # default is the way to the LLM. It has no access to the uploaded files
+    mem_limit: 512m
+    restart: unless-stopped
+    depends_on: *after-setup
+
   reader-a:
     build: { context: deploy, dockerfile: reader-a.Dockerfile }
     healthcheck:
@@ -94,7 +104,7 @@ services:
     restart: unless-stopped
 
 networks:
-  inside: # no way out: uploaded files are opened here, and pages never leave this computer
+  inside: # no way out: uploaded files are opened here, and pages never leave this computer. Only "interpreter" sends text out
     internal: true
 
 volumes:

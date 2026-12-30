@@ -1,7 +1,8 @@
 """AccountantAI: reference money rules for purchase invoices. Integers only, 1 TND = 1000 millimes.
 
 Every rate comes from a dated rule. A missing or doubled rule stops the calculation.
-Rates below are for tests and the demo. A professional must confirm each one before real use.
+The application reads its rules from the tax_rule table. RULES below fills that table for the demo, and serves the tests.
+They were taken from published summaries, not from the official texts. A professional must confirm each one before real use.
 """
 from __future__ import annotations
 from dataclasses import dataclass, field
@@ -17,26 +18,36 @@ class Rule:
     start: date            # included
     end: date | None       # excluded; None means still in force
     value: int             # rates in basis points (19% = 1900), amounts in millimes
+    source: str = ""
+
+PWC = "PwC Tax Summaries, Tunisia, 29/06/2026"
 
 RULES = [
-    Rule("vat.standard", date(2018, 1, 1), None, 1900),
-    Rule("vat.reduced_13", date(2018, 1, 1), None, 1300),
-    Rule("vat.reduced_7", date(2018, 1, 1), None, 700),
-    Rule("vat.lawyer", date(2018, 1, 1), date(2027, 1, 1), 1900),
-    Rule("vat.lawyer", date(2027, 1, 1), None, 700),
-    Rule("stamp.invoice", date(2022, 1, 1), None, 1_000),
-    Rule("cash.limit", date(2022, 1, 1), None, 5_000_000),
-    Rule("wht.threshold", date(2021, 1, 1), None, 1_000_000),
-    Rule("wht.supplier_20", date(2021, 1, 1), None, 100),
-    Rule("wht.supplier_10", date(2021, 1, 1), None, 50),
-    Rule("wht.supplier_other", date(2021, 1, 1), None, 150),
+    Rule("vat.standard", date(2018, 1, 1), None, 1900, PWC),
+    Rule("vat.reduced_13", date(2018, 1, 1), None, 1300, PWC),
+    Rule("vat.reduced_7", date(2018, 1, 1), None, 700, PWC),
+    Rule("vat.lawyer", date(2018, 1, 1), date(2027, 1, 1), 1900, PWC),
+    Rule("vat.lawyer", date(2027, 1, 1), None, 700, "Loi de finances 2027 (n° 2026-22), art. 66"),
+    Rule("stamp.invoice", date(2023, 1, 1), None, 1_000, "Loi de finances 2023, art. 69 ; note commune n° 2/2023"),
+    Rule("cash.limit", date(2022, 1, 1), None, 5_000_000, "Loi de finances 2022 ; chaexpert.com, 14/05/2022"),
+    Rule("wht.threshold", date(2021, 1, 1), None, 1_000_000, "Code IRPP et IS, art. 52 ; " + PWC),
+    Rule("wht.supplier_20", date(2021, 1, 1), None, 100, "Code IRPP et IS, art. 52 ; note commune n° 8/2025"),
+    Rule("wht.supplier_10", date(2021, 1, 1), None, 50, "Code IRPP et IS, art. 52 ; " + PWC),
+    Rule("wht.supplier_other", date(2021, 1, 1), None, 150, "Code IRPP et IS, art. 52 ; " + PWC),
+    Rule("wht.rent", date(2021, 1, 1), None, 1000, "Code IRPP et IS, art. 52 ; " + PWC),
+    Rule("wht.fees_3", date(2021, 1, 1), None, 300, "Code IRPP et IS, art. 52 ; " + PWC),     # company, or person who keeps full accounts
+    Rule("wht.fees_10", date(2021, 1, 1), None, 1000, "Code IRPP et IS, art. 52 ; " + PWC),   # anyone else
 ]
+AMOUNTS = {"stamp.invoice", "cash.limit", "wht.threshold"}      # in millimes; every other rule is a rate
 
-def rule(code: str, on: date, rules=RULES) -> int:
+def find(code: str, on: date, rules=RULES) -> Rule:
     hits = [r for r in rules if r.code == code and r.start <= on and (r.end is None or on < r.end)]
     if len(hits) != 1:
         raise RuleError(f"{code} on {on}: {len(hits)} rules")
-    return hits[0].value
+    return hits[0]
+
+def rule(code: str, on: date, rules=RULES) -> int:
+    return find(code, on, rules).value
 
 def apply_bp(amount: int, bp: int) -> int:
     """Percentage of a non-negative amount, rounded half up to the millime."""
@@ -86,7 +97,7 @@ class Result:
     held: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
-def check(inv: Invoice, company_tax_id: str, today: date, known: set[tuple[str, str]]) -> Result:
+def check(inv: Invoice, company_tax_id: str, today: date, known: set[tuple[str, str]], rules=RULES) -> Result:
     r = Result()
     norm = lambda s: re.sub(r"[\s/.-]", "", s.upper())
     if not valid_tax_id(inv.supplier_tax_id): r.held.append("supplier_tax_id_format")
@@ -102,11 +113,11 @@ def check(inv: Invoice, company_tax_id: str, today: date, known: set[tuple[str, 
         for l in inv.lines:
             # Printed VAT may differ by one millime when a supplier rounds each product line.
             # A levy such as FODEC joins the VAT base, which this version cannot compute. The item is held above.
-            if not inv.extra_taxes and l.base > 0 and abs(apply_bp(l.base, rule(l.rate_code, inv.issued)) - l.vat) > 1:
+            if not inv.extra_taxes and l.base > 0 and abs(apply_bp(l.base, rule(l.rate_code, inv.issued, rules)) - l.vat) > 1:
                 r.held.append("vat_mismatch"); break
-        if inv.stamp not in (0, rule("stamp.invoice", inv.issued)): r.held.append("stamp_mismatch")
+        if inv.stamp not in (0, rule("stamp.invoice", inv.issued, rules)): r.held.append("stamp_mismatch")
         net = sum(l.base for l in inv.lines)
-        if inv.paid_in_cash and net >= rule("cash.limit", inv.issued): r.held.append("cash_limit")
+        if inv.paid_in_cash and net >= rule("cash.limit", inv.issued, rules): r.held.append("cash_limit")
     except RuleError:
         r.held.append("rule_missing")
     return r
@@ -122,11 +133,12 @@ def purchase_entry(inv: Invoice, expense_account: str, deductible: bool = True) 
         raise ValueError("unbalanced")
     return out
 
-def withholding(paid: int, supplier_kind: str, paid_on: date) -> int:
-    """Tax withheld on payment. The payment date selects the rule. `paid` includes VAT, not stamp duty."""
-    if paid < rule("wht.threshold", paid_on):
+def withholding(paid: int, supplier_kind: str, paid_on: date, rules=RULES) -> int:
+    """Tax withheld on payment. The payment date selects the rule. `paid` includes VAT, not stamp duty.
+    The threshold is for goods and services. Rent and fees have none."""
+    if supplier_kind.startswith("supplier_") and paid < rule("wht.threshold", paid_on, rules):
         return 0
-    return apply_bp(paid, rule(f"wht.{supplier_kind}", paid_on))
+    return apply_bp(paid, rule(f"wht.{supplier_kind}", paid_on, rules))
 
 def clean_samples_needed(max_error: float, confidence: float = 0.95) -> int:
     """Independent checked items, with no error at all, needed to claim error <= max_error."""
