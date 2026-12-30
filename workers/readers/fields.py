@@ -109,6 +109,9 @@ def find(lines: list[Line]) -> dict[str, Value]:
             top = min(head, key=page.level)
             out["supplier_name"] = at(top, re.sub(r"\s+", " ", top.text).strip())
     if (items := _items(page)) is not None:
+        net = out.get("net")
+        if net is None or net.value != sum(r["net"] for r in items.value):     # a row was missed or misread
+            items = Value(None, items.text, items.place, items.page)
         out["lines"] = items
     return out
 

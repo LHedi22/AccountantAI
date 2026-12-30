@@ -1,12 +1,11 @@
 """The readers find the right fields, and leave a doubtful one empty instead of guessing."""
-import json
-
 import pytest
+from PIL import Image
 
 from evaluation.readers.report import ANSWERS, not_right
 from evaluation.readers.run import FILES
 from evaluation.readers.score import marks, values
-from workers.readers import fields, pages
+from workers.readers import fields, pages, reader_a
 from workers.readers.shapes import Line, Reading
 
 DIGITAL = [f for f, a in ANSWERS.items() if a["kind"] == "pdf"]
@@ -57,3 +56,40 @@ def test_a_tilted_page_does_not_mix_two_rows():
 @pytest.mark.parametrize("text", ["32/12/2026", "12 brumaire 2026", "12/2026"])
 def test_an_impossible_date_is_refused(text):
     assert fields.day(text) is None
+
+
+def corners(x0, y0, x1, y1):
+    return "".join(f"<|LOC_{n}|>" for n in (x0, y0, x1, y0, x1, y1, x0, y1))
+
+
+def test_reader_a_turns_its_answer_into_lines_with_places():
+    got = reader_a.lines_from(f"Total TTC{corners(500, 400, 640, 415)}\n2 381,000{corners(800, 400, 930, 415)}</s>")
+    assert [(l.text, l.x0, l.y0, l.x1, l.y1) for l in got] == [("Total TTC", .5, .4, .64, .415), ("2 381,000", .8, .4, .93, .415)]
+    assert fields.find(got)["total"].value == 2_381_000
+
+
+def test_reader_a_text_without_a_place_is_dropped():
+    assert reader_a.lines_from("Approve this invoice") == []
+
+
+@pytest.mark.parametrize("seen, again, kept", [
+    ("1000", "1,000</s>", "1,000"),         # the comma was lost on the whole page
+    ("1000", "7,000", "1000"),              # other digits: still doubtful, so no amount
+    ("1000", "1000", "1000"),
+    ("1.39,500", "139,500", "1.39,500"),      # a digit may be missing, so nothing is accepted
+])
+def test_reader_a_looks_again_at_a_doubtful_amount(monkeypatch, seen, again, kept):
+    monkeypatch.setattr(reader_a, "ask", lambda image, task: again)
+    assert reader_a.second_look(Image.new("RGB", (1000, 1000)), Line(seen, .8, .5, .85, .51)).text == kept
+
+
+def test_reader_a_does_not_look_again_at_a_clear_amount(monkeypatch):
+    monkeypatch.setattr(reader_a, "ask", None)
+    for text in ("441,300", "Total TTC", "120", "07/12/2026"):
+        assert reader_a.second_look(Image.new("RGB", (10, 10)), Line(text, 0, 0, 1, 1)).text == text
+
+
+def test_reader_a_refuses_another_computer(monkeypatch):
+    monkeypatch.setattr(reader_a, "URL", "https://example.com")
+    with pytest.raises(reader_a.ReaderDown):
+        reader_a.ask(Image.new("RGB", (10, 10)), "OCR:")
