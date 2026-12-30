@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as AnyHTTPError
 
-from api import sessions
+from api import invoices, sessions
 from api.database import as_person, make_engine
 from api.passwords import MAX_LENGTH
 from api.sessions import Person
@@ -109,6 +109,7 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(403, "company_not_allowed")
         return CompanyOut(**row._mapping)
 
+    app.include_router(invoices.router(engine, settings.files_dir, signed_in))
     return app
 
 

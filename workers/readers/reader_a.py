@@ -20,6 +20,7 @@ from PIL import Image
 from workers.readers import fields, pages
 from workers.readers.shapes import Line, Reading
 
+VERSION = "PaddleOCR-VL-1.8 160d75ae"        # model and the exact files used
 URL = os.environ.get("READER_A_URL", "http://127.0.0.1:8118")
 PIXELS = 1280 * 28 * 28        # the most that llama.cpp passes on for this model
 LONGEST = 4096          # tokens; a page that needs more is refused, never cut
@@ -89,4 +90,4 @@ def recognise(path: Path) -> list[Line]:
 
 def read(path: Path) -> Reading:
     lines = recognise(path)
-    return Reading("A", fields.find(lines), lines)
+    return Reading("A", fields.find(lines), lines, VERSION)

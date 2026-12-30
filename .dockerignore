@@ -11,4 +11,6 @@ test-results/
 playwright-report/
 .git
 tests/
-evaluation/
+# Only what the demo companies already know. The correct answers never enter an image.
+evaluation/**
+!evaluation/demo/reference.json

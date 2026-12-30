@@ -31,14 +31,14 @@ jobs:
 
   app: # the whole application, started as in the README, in a real browser
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       DEMO_PASSWORD: only-for-this-check
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: "22", cache: npm, cache-dependency-path: web/package-lock.json }
-      - run: cp .env.example .env && docker compose up --build --detach --wait web
+      - run: cp .env.example .env && docker compose up --build --detach --wait web worker worker-a # reader A downloads 1.8 GB
       - run: npm ci
         working-directory: web
       - run: npm run typecheck

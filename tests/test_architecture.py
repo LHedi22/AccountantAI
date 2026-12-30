@@ -18,7 +18,7 @@ def imports(path: pathlib.Path) -> set[str]:
 
 
 def python_files():
-    for folder in ("core", "api", "workers", "db", "evaluation"):
+    for folder in ("core", "api", "storage", "workers", "db", "evaluation"):
         yield from (ROOT / folder).rglob("*.py")
 
 

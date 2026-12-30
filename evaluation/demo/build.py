@@ -54,6 +54,7 @@ def reference() -> dict:
         "companies": [{
             "tax_id": c.tax_id, "name": c.name,
             "suppliers": [{"tax_id": SUPPLIERS[k].tax_id, "name": SUPPLIERS[k].name, "withholding_kind": SUPPLIERS[k].withholding_kind,
+                           "vat_rule": None if SUPPLIERS[k].vat_19 == "vat.standard" else SUPPLIERS[k].vat_19,
                            "past_entries": [{"account": a, "net": n} for a, n in past]} for k, past in HISTORY[c.key].items()],
         } for c in COMPANIES.values()],
     }

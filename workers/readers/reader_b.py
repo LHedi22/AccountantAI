@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from functools import cache
+from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
@@ -30,5 +31,7 @@ def recognise(path: Path) -> list[Line]:
 
 
 def read(path: Path) -> Reading:
-    lines = pages.text_inside(path) or recognise(path)
-    return Reading("B", fields.find(lines), lines)
+    if lines := pages.text_inside(path):
+        return Reading("B", fields.find(lines), lines, "pdf-text")
+    lines = recognise(path)
+    return Reading("B", fields.find(lines), lines, f"PP-OCRv6-small rapidocr {version('rapidocr')}")

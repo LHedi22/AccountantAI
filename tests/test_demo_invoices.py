@@ -114,6 +114,6 @@ def test_amounts_in_words(n, text):
 
 
 def test_the_platform_never_reads_the_answers():
-    bad = [p.name for folder in ("api", "core", "db", "workers") for p in (build.HERE.parents[1] / folder).rglob("*.py")
+    bad = [p.name for folder in ("api", "core", "db", "storage", "workers") for p in (build.HERE.parents[1] / folder).rglob("*.py")
            if re.search(r"\bevaluation\b|answers\.json", p.read_text(encoding="utf-8"))]
     assert bad == []

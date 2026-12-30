@@ -707,7 +707,8 @@
    ],
    "also_accepted": [
     "total_mismatch",
-    "no_evidence"
+    "no_evidence",
+    "amounts_missing"
    ],
    "nature": "goods",
    "account": "607",
@@ -716,7 +717,7 @@
    "entry": null,
    "withholding": null
   },
-  "note": "Show both readings and preselect neither. If both readers fail alike, the exact total check must hold it instead.",
+  "note": "Show both readings and preselect neither. If both readers fail alike, the total stays empty and that must hold it instead.",
   "sha256": "7f4bca6eeb212a5b2e44742ea5d3d4af98628f4eb116c25288b073412736a44e"
  },
  {
