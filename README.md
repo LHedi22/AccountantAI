@@ -111,6 +111,18 @@ docker run --rm -p 127.0.0.1:8119:8119 llm
 uv run python -m evaluation.interpreter
 ```
 
+## Use the graphics card
+
+Optional, on Windows with an NVIDIA card of 4 GB. Reader A then takes about 10 seconds a page instead of a minute or more.
+The LLM stays on the processor, because both do not fit on such a card.
+
+1. Once: install llama.cpp and download the two model files, steps 1 and 2 of [these instructions](evaluation/readers/README.md#measure-the-speed-on-the-demo-laptop).
+2. Each time: double-click `deploy/reader-a-gpu.cmd` and leave its window open. The application finds it by itself, within 10 seconds.
+
+Close the window to go back to the processor. If it stops while a page is being read, that page is read again on the processor.
+To see where each page went, run `docker compose logs reader-a`: port 8118 is the graphics card, 8120 the processor.
+Pages still never leave this computer.
+
 ## Folders
 
 | Folder | Contents |
