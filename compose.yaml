@@ -116,10 +116,25 @@ services:
     networks: [inside]
     restart: unless-stopped
 
-  reader-a:
+  reader-a: # passes pages to the graphics card when reader-a-gpu.cmd runs on this computer, otherwise to reader-a-cpu
+    image: nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
+    volumes: ["./deploy/reader-a-relay.conf:/etc/nginx/conf.d/default.conf:ro"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    healthcheck:
+      test: wget -qO /dev/null http://127.0.0.1:8118/health
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    networks: [default, inside] # default is the way to this computer. It only knows the two addresses in its file
+    mem_limit: 128m
+    restart: unless-stopped
+    depends_on:
+      reader-a-cpu: { condition: service_healthy }
+
+  reader-a-cpu:
     build: { context: deploy, dockerfile: reader-a.Dockerfile }
     healthcheck:
-      test: curl -fs http://127.0.0.1:8118/health
+      test: curl -fs http://127.0.0.1:8120/health
       interval: 5s
       timeout: 3s
       retries: 60

@@ -14,6 +14,7 @@ About 30 minutes, on one laptop, with invented invoices only. All file paths sta
    | Café Démo | `23` to `30`, without `28` | `28.pdf` |
 
 3. Wait until nothing is "En lecture" on the board. This took 33 minutes on a 4-core computer without a graphics card.
+   It is much faster with [the graphics card](README.md#use-the-graphics-card).
 4. Compare the results with [the list](evaluation/demo/README.md).
 5. In Café Démo, approve the six ready invoices and reject `30.jpg` ("Illisible"). December can then be signed during the demo.
 6. Save this state:
@@ -32,7 +33,7 @@ About 30 minutes, on one laptop, with invented invoices only. All file paths sta
 
 ## On the day
 
-Plug the laptop in, turn off sleep, start the application, run `reset`, and sign in. Have the backup video ready.
+Plug the laptop in, turn off sleep, open `deploy/reader-a-gpu.cmd`, start the application, run `reset`, and sign in. Have the backup video ready.
 
 | Step | Do | Point to |
 |---|---|---|

@@ -46,6 +46,7 @@ jobs:
               answer = interpret([[text]], local.ask)
               print(text, answer)
               assert [nature for nature, _ in answer.lines] == expected"
+      - run: docker compose exec -T reader-a nginx -t && docker compose logs reader-a
       - run: npm ci
         working-directory: web
       - run: npm run typecheck
