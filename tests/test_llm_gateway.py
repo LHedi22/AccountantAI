@@ -1,5 +1,6 @@
 """What the gateway sends and accepts. The real model's answers are measured by evaluation/interpreter.py."""
 import json
+import math
 import threading
 import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -13,11 +14,13 @@ from workers.llm_gateway import CALLS, NotAvailable, accept, interpret, local, o
 TEXT = "Entretien clim bureau"
 
 
-def reply(*rows):
-    return json.dumps({"lines": [{"line": n, "nature": nature, "quote": q} for n, (nature, q) in enumerate(rows, 1)]})
+def reply(*rows, certainty=0.99):
+    return json.dumps({"lines": [{"line": n, "nature": nature, "quote": q, "certainty": certainty} for n, (nature, q) in enumerate(rows, 1)]})
 
 
 GOOD = reply(("maintenance", "Entretien clim"))
+
+SAID = {"lines": [{"line": 1, "quote": "Entretien clim", "nature": "maintenance"}]}      # what the model itself writes
 
 
 def test_a_good_answer():
@@ -31,7 +34,9 @@ def test_a_good_answer():
     reply(("maintenance", "Réparation")),                   # invented words
     reply(("maintenance", "")), reply(("maintenance", "En")), reply(("maintenance", None)),
     reply(("maintenance", "Entretien"), ("maintenance", "clim")),          # a line that does not exist
-    json.dumps({"lines": [{"line": 2, "nature": "maintenance", "quote": "Entretien"}]}),
+    json.dumps({"lines": [{"line": 2, "nature": "maintenance", "quote": "Entretien", "certainty": 0.99}]}),
+    json.dumps({"lines": [{"line": 1, "nature": "maintenance", "quote": "Entretien"}]}),      # no certainty given
+    reply(("maintenance", "Entretien"), certainty=0.949),
     GOOD[:-3]])
 def test_anything_else_is_not_sure(answer):
     assert accept(answer, [TEXT]) is None
@@ -93,13 +98,16 @@ def model(monkeypatch):
     server.server_close()
 
 
-def message(text, stop="stop"):
-    return 200, {"choices": [{"finish_reason": stop, "message": {"role": "assistant", "content": text}}]}
+def message(text, stop="stop", logprobs=None):
+    """Tokens of 4 bytes, so that some start or end in the middle of a word or of an Arabic letter."""
+    raw = text.encode()
+    tokens = [{"bytes": list(raw[n:n + 4]), "logprob": (logprobs or {}).get(n // 4, 0.0)} for n in range(0, len(raw), 4)]
+    return 200, {"choices": [{"finish_reason": stop, "message": {"role": "assistant", "content": text}, "logprobs": {"content": tokens}}]}
 
 
 def test_the_request_holds_the_descriptions_and_nothing_else(model):
-    model.reply = message(GOOD)
-    assert local.ask([TEXT], order(1)) == GOOD
+    model.reply = message(json.dumps(SAID))
+    assert json.loads(local.ask([TEXT], order(1))) == {"lines": [{**SAID["lines"][0], "certainty": 1.0}]}
     path, body = model.seen[0]
     system, user = body["messages"]
     assert path == "/v1/chat/completions" and body["temperature"] == 0 and "tools" not in body
@@ -107,6 +115,14 @@ def test_the_request_holds_the_descriptions_and_nothing_else(model):
     row = body["response_format"]["json_schema"]["schema"]["properties"]["lines"]["items"]
     assert row["properties"]["nature"]["enum"] == order(1)
     assert all(n in system["content"] for n in NATURES) and not any(account in system["content"] for account, _ in NATURES.values())
+
+
+def test_the_certainty_is_the_probability_of_the_nature_only(model):
+    said = {"lines": [{"line": 1, "quote": 'إصلاح "nature": "rent"', "nature": "maintenance"}, {"line": 2, "quote": "loyer", "nature": "rent"}]}
+    text = json.dumps(said, ensure_ascii=False)
+    place = text.encode().index(b"maintenance") // 4
+    model.reply = message(text, logprobs={0: -5.0, place: math.log(0.9), place + 1: math.log(0.5)})
+    assert [row["certainty"] for row in json.loads(local.ask([TEXT, TEXT], order(0)))["lines"]] == [0.45, 1.0]
 
 
 def test_an_unfinished_answer_is_not_read(model):

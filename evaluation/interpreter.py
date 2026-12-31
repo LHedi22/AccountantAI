@@ -22,7 +22,7 @@ def cases() -> dict[str, list[tuple[str, list[str]]]]:
     demo = json.loads((HERE / "demo" / "answers.json").read_text(encoding="utf-8"))
     more = json.loads((HERE / "descriptions.json").read_text(encoding="utf-8"))
     return {"demo invoices": [(a["expected"]["nature"], [l["text"] for l in a["fields"]["lines"]]) for a in demo],
-            "descriptions used to adjust the question": [(a["nature"], a["lines"]) for a in more["invoices"]],
+            "descriptions used to adjust the question and the limit": [(a["nature"], a["lines"]) for a in more["invoices"]],
             "descriptions written afterwards": [(a["nature"], a["lines"]) for a in more["written_after"]]}
 
 

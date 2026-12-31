@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import math
 import os
+import re
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
@@ -61,7 +63,8 @@ def ask(texts: list[str], order: list[str]) -> str | None:
     if urlsplit(URL).hostname not in ("127.0.0.1", "localhost", "::1", "llm"):
         raise NotAvailable("the model must run on this computer")
     body = {"temperature": 0, "max_tokens": 200 + 100 * len(texts), "chat_template_kwargs": {"enable_thinking": False},
-            "cache_prompt": True, "response_format": {"type": "json_schema", "json_schema": {"name": "natures", "strict": True, "schema": schema(order)}},
+            "cache_prompt": True, "logprobs": True, "top_logprobs": 1,
+            "response_format": {"type": "json_schema", "json_schema": {"name": "natures", "strict": True, "schema": schema(order)}},
             "messages": [{"role": "system", "content": SYSTEM.format(natures=natures(order), examples=examples())},
                          {"role": "user", "content": json.dumps(texts, ensure_ascii=False)}]}
     request = urllib.request.Request(URL + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
@@ -72,4 +75,20 @@ def ask(texts: list[str], order: list[str]) -> str | None:
         if e.code < 500:
             raise NotAvailable(f"the model refused the request: {e.code}") from e
         raise                       # still loading, or a failure that may pass: the step is tried again
-    return choice["message"]["content"] if choice.get("finish_reason") == "stop" else None
+    return with_certainty(choice["logprobs"]["content"]) if choice.get("finish_reason") == "stop" else None
+
+
+def with_certainty(tokens: list[dict]) -> str | None:
+    """The answer, with the probability that the model gave to each nature it wrote."""
+    text, ends = b"", []
+    for t in tokens:
+        text += bytes(t["bytes"])
+        ends.append(len(text))
+    found = list(re.finditer(rb'"nature"\s*:\s*"([^"]*)"', text))
+    answer = json.loads(text)
+    if len(found) != len(answer["lines"]):
+        return None
+    for row, match in zip(answer["lines"], found):
+        inside = [t["logprob"] for t, start, end in zip(tokens, [0, *ends], ends) if start < match.end(1) and end > match.start(1)]
+        row["certainty"] = round(math.exp(sum(inside)), 4)
+    return json.dumps(answer, ensure_ascii=False)

@@ -4,6 +4,7 @@ It receives the product descriptions only, never the supplier, the client or an 
 or say "not sure", and code decides whether to accept that:
 
 - three calls, each with the list in another order, must all give the same answer. The first doubt ends the questions
+- the model must give each answer a probability of at least 95%
 - each answer must quote words that are really in the description
 - anything else, such as a refusal or a malformed answer, becomes "not sure"
 """
@@ -16,8 +17,9 @@ from dataclasses import dataclass, field
 
 from core.natures import NATURES, NOT_SURE
 
-PROMPT = "2"        # raise it with any change to the question, the list or the rules below
+PROMPT = "3"        # raise it with any change to the question, the list or the rules below
 CALLS = 3
+CERTAIN = 0.95      # on the evaluation texts, wrong answers were at 0.8 or less and good ones almost always above 0.98
 HIDDEN = "[…]"
 # Emails, then anything with six digits or more: phone numbers, tax IDs, bank accounts, contract numbers.
 PRIVATE = re.compile(r"\S+@\S+|\+?\d(?:[\s./-]?\d){5,}\w*")
@@ -57,9 +59,9 @@ def order(n: int) -> list[str]:
 
 
 def accept(answer: str | None, texts: list[str]) -> list[tuple[str, str]] | None:
-    """The nature and words for every description, or None if anything is missing, unsure, unlisted or misquoted."""
+    """The nature and words for every description, or None if anything is missing, uncertain, unlisted or misquoted."""
     try:
-        rows = {row["line"]: (row["nature"], row["quote"].strip()) for row in json.loads(answer)["lines"]}
+        rows = {row["line"]: (row["nature"], row["quote"].strip()) for row in json.loads(answer)["lines"] if row["certainty"] >= CERTAIN}
         if len(rows) != len(texts):
             return None
         out = [rows[n] for n in range(1, len(texts) + 1)]
