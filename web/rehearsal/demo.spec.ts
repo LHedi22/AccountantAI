@@ -74,7 +74,7 @@ test("the whole demo, from the board to a cancelled signature", async ({ page, b
     await openInvoice(page, "comptoir", "10.jpg");
     await expect(page.getByLabel("Compte de charge")).toHaveValue("");
     const asked = await page.getByText("La nature de l’achat n’est pas claire").count();
-    console.log(asked ? "  « Divers »: the LLM answered that it is not sure" : "  « Divers »: held because no LLM answered. Step 4 needs the LLM key");
+    console.log(asked ? "  « Divers »: the LLM answered that it is not sure" : "  « Divers »: held because no LLM answered. Is the llm service running?");
     if (!asked) await expect(page.getByText(/^Le service qui interprète les descriptions/)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Approuver/ })).toHaveCount(0);
     await say(page, "4. « Divers » : la plateforme ne devine pas, elle laisse le compte vide.");

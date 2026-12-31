@@ -4,7 +4,7 @@ About 30 minutes, on one laptop, with invented invoices only. All file paths sta
 
 ## The day before
 
-1. Start the application as in the [README](README.md), with the LLM key. Without the key, step 4 cannot show "not sure".
+1. Start the application as in the [README](README.md).
 2. Sign in as `responsable@demo.example`. In each company, drop all its invoices **except the three that are sent live**:
 
    | Company | Drop now | Keep for the demo |
@@ -55,7 +55,7 @@ show the video for that moment and continue.
 |---|---|
 | An invoice stays in "Lecture A" | Continue with another step and come back. If reader A has stopped, the invoice is held after about 90 seconds. The other reader's values are offered, and it can be completed by hand |
 | The application must be restarted | `docker compose restart`. Nothing is lost, and you stay signed in |
-| No internet | Everything works except the LLM. Invoices that are already read are not affected |
+| No internet | Nothing changes. Everything runs on the laptop, once it was started one time with internet |
 | A step was done by mistake | `docker compose run --rm demo reset`, once no invoice is being read |
 | The laptop fails | Show the video |
 
@@ -87,7 +87,7 @@ docker compose run --rm demo save
 npm run rehearsal -- demo --repeat-each 3       # the seven steps, three times. Each run starts with a reset
 ```
 
-`DEMO_RECORD=1` also writes a video with captions in `web/test-results/`. Record a new one on the demo laptop, with the real LLM key.
+`DEMO_RECORD=1` also writes a video with captions in `web/test-results/`. Record a new one on the demo laptop.
 
 ## Rehearsed so far
 

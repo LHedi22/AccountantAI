@@ -3,7 +3,7 @@
 It receives the product descriptions only, never the supplier, the client or an amount. It can only choose from a fixed list
 or say "not sure", and code decides whether to accept that:
 
-- three calls, each with the list in another order, must all give the same answer
+- three calls, each with the list in another order, must all give the same answer. The first doubt ends the questions
 - each answer must quote words that are really in the description
 - anything else, such as a refusal or a malformed answer, becomes "not sure"
 """
@@ -12,12 +12,11 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from core.natures import NATURES, NOT_SURE
 
-PROMPT = "1"        # raise it with any change to the question, the list or the rules below
+PROMPT = "2"        # raise it with any change to the question, the list or the rules below
 CALLS = 3
 HIDDEN = "[…]"
 # Emails, then anything with six digits or more: phone numbers, tax IDs, bank accounts, contract numbers.
@@ -27,7 +26,7 @@ Ask = Callable[[list[str], list[str]], str | None]      # descriptions, natures 
 
 
 class NotAvailable(Exception):
-    """No key, a refused key or a refused request. Asking again would give the same result."""
+    """A refused request. Asking again would give the same result."""
 
 
 @dataclass
@@ -38,12 +37,16 @@ class Answer:
 
 def interpret(versions: list[list[str]], ask: Ask) -> Answer:
     """`versions` holds the same descriptions as each reader saw them. Every version must lead to the same answer."""
-    calls = [([PRIVATE.sub(HIDDEN, t) for t in texts], order(n)) for texts in versions for n in range(CALLS)]
-    with ThreadPoolExecutor(CALLS) as pool:
-        said = list(pool.map(lambda call: ask(*call), calls))
-    accepted = [accept(answer, texts) for answer, (texts, _) in zip(said, calls)]
-    natures = {tuple(n for n, _ in a) if a else None for a in accepted}
-    return Answer(accepted[0] if len(natures) == 1 and accepted[0] else [], said)
+    said, first = [], None
+    for texts in versions:
+        texts = [PRIVATE.sub(HIDDEN, t) for t in texts]
+        for n in range(CALLS):
+            said.append(ask(texts, order(n)))
+            accepted = accept(said[-1], texts)
+            first = first or accepted
+            if not accepted or [nature for nature, _ in accepted] != [nature for nature, _ in first]:
+                return Answer(said=said)        # one doubt is enough, so the other calls are not needed
+    return Answer(first or [], said)
 
 
 def order(n: int) -> list[str]:
