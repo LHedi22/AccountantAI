@@ -4,7 +4,7 @@ About 30 minutes, on one laptop, with invented invoices only. All file paths sta
 
 ## The day before
 
-1. Start the application as in the [README](README.md).
+1. Start the application as in the [README](README.md). The first start downloads about 7 GB: about five hours at 400 KB/s, so do it earlier.
 2. Sign in as `responsable@demo.example`. In each company, drop all its invoices **except the three that are sent live**:
 
    | Company | Drop now | Keep for the demo |
@@ -95,12 +95,13 @@ On 30 December 2026, in Docker on a 4-core Linux server without a graphics card,
 
 - The 27 prepared invoices all ended as listed, in 33 minutes.
 - The seven steps ran three times in a row without a fault. One page took between 20 and 75 seconds.
-- The LLM was replaced by fixed answers in those three runs. A further run without any LLM key also passed: "Divers" and
+- The LLM was replaced by fixed answers in those three runs. A further run without any LLM also passed: "Divers" and
   "Entretien clim bureau" are then held for a person to choose the account.
+- On 31 December, the LLM that now runs on the computer itself answered "not sure" for "Divers" and maintenance
+  (account 615) for "Entretien clim bureau", in Docker. The seven steps have not been repeated with it.
 - With reader A stopped, an invoice was completed by hand. After a restart of every service, nothing was lost.
 
 Not proven yet:
 
-- The real LLM has never been called. Its answers for "Divers" and "Entretien clim bureau" must be checked with the key.
 - Nothing has run on the demo laptop: Docker on Windows, the reading speed and the memory.
 - The three runs were done by a script that never hesitates. Do at least one by hand.

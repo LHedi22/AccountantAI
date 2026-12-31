@@ -19,7 +19,7 @@ from core.natures import NATURES, NOT_SURE
 
 PROMPT = "3"        # raise it with any change to the question, the list or the rules below
 CALLS = 3
-CERTAIN = 0.95      # on the evaluation texts, wrong answers were at 0.8 or less and good ones almost always above 0.98
+CERTAIN = 0.95      # on the texts it was measured on, wrong answers were at 0.8 or less and good ones almost always above 0.98
 HIDDEN = "[…]"
 # Emails, then anything with six digits or more: phone numbers, tax IDs, bank accounts, contract numbers.
 PRIVATE = re.compile(r"\S+@\S+|\+?\d(?:[\s./-]?\d){5,}\w*")

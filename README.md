@@ -90,7 +90,20 @@ supplier who sells and repairs, a small open model is asked what the expense is:
 It is free, needs no key or account, and runs in the `llm` service on this computer. That service has no way out to the internet,
 so no text leaves the computer. If it does not answer, these invoices are held for a person and everything else works.
 
-To run the comparison again, start the model on its own, then ask it about every text:
+An answer counts only if three questions give the same one, the model gives it a probability of at least 95%, and it quotes the description.
+Measured on 31 December 2026 on a 4-core server, on invented texts that no accountant has checked:
+
+| Texts | Right | Not sure, so held | Wrong |
+|---|---|---|---|
+| 30 demo invoices | 13 | 17 | 0 |
+| 129 descriptions used to adjust the question and the 95% limit | 120 | 9 | 0 |
+| 45 descriptions written afterwards | 44 | 1 | 0 |
+
+Before the 95% limit, 6 of the first 159 answers were wrong. No wrong answer in 204 texts does not prove that there will never be one,
+so a person still approves every entry. In the demo, only invoices `10` ("Divers") and `18` ("Entretien clim bureau") need the LLM: the first is held, the second gets account 615.
+One invoice takes 10 to 50 seconds. The model uses about 4 GB of memory, and gives it back after ten quiet minutes.
+
+To run the comparison again (about 25 minutes), start the model on its own, then ask it about every text:
 
 ```
 docker build -f deploy/llm.Dockerfile -t llm deploy
@@ -139,7 +152,7 @@ The tests create their own databases and delete them, so your demo data is not t
 - The queue is the `workflow_job` table. A step saves its result and requests the next one in one transaction.
 - A failed step is tried again after 5, 20 and 60 seconds. Then a person gets the invoice, with "Relancer la lecture" to start over.
 - The account comes from the supplier's past purchases. If they went to several accounts, `interpret` asks the LLM for the nature of each
-  line, three times. All answers must agree and quote the description, and [a table](core/natures.py) turns the nature into an account.
+  line, three times. All answers must agree, be almost certain and quote the description, and [a table](core/natures.py) turns the nature into an account.
 - Tax rates come from the `tax_rule` table, each with its dates and source. Without exactly one approved rate for the date, the invoice is held.
 - A ready invoice gets a row in `proposal`: the entry, the withholding tax to expect, and every rule used. It is never the books.
 - What a person changes goes in `review`, with the value before and after. Approval posts the last entry shown, in `journal_entry`.
