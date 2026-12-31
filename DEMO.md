@@ -4,7 +4,7 @@ About 30 minutes, on one laptop, with invented invoices only. All file paths sta
 
 ## The day before
 
-1. Start the application as in the [README](README.md), with the LLM key. Without the key, step 4 cannot show "not sure".
+1. Start the application as in the [README](README.md). The first start downloads about 7 GB: about five hours at 400 KB/s, so do it earlier.
 2. Sign in as `responsable@demo.example`. In each company, drop all its invoices **except the three that are sent live**:
 
    | Company | Drop now | Keep for the demo |
@@ -55,7 +55,7 @@ show the video for that moment and continue.
 |---|---|
 | An invoice stays in "Lecture A" | Continue with another step and come back. If reader A has stopped, the invoice is held after about 90 seconds. The other reader's values are offered, and it can be completed by hand |
 | The application must be restarted | `docker compose restart`. Nothing is lost, and you stay signed in |
-| No internet | Everything works except the LLM. Invoices that are already read are not affected |
+| No internet | Nothing changes. Everything runs on the laptop, once it was started one time with internet |
 | A step was done by mistake | `docker compose run --rm demo reset`, once no invoice is being read |
 | The laptop fails | Show the video |
 
@@ -87,7 +87,7 @@ docker compose run --rm demo save
 npm run rehearsal -- demo --repeat-each 3       # the seven steps, three times. Each run starts with a reset
 ```
 
-`DEMO_RECORD=1` also writes a video with captions in `web/test-results/`. Record a new one on the demo laptop, with the real LLM key.
+`DEMO_RECORD=1` also writes a video with captions in `web/test-results/`. Record a new one on the demo laptop.
 
 ## Rehearsed so far
 
@@ -95,12 +95,13 @@ On 30 December 2026, in Docker on a 4-core Linux server without a graphics card,
 
 - The 27 prepared invoices all ended as listed, in 33 minutes.
 - The seven steps ran three times in a row without a fault. One page took between 20 and 75 seconds.
-- The LLM was replaced by fixed answers in those three runs. A further run without any LLM key also passed: "Divers" and
+- The LLM was replaced by fixed answers in those three runs. A further run without any LLM also passed: "Divers" and
   "Entretien clim bureau" are then held for a person to choose the account.
+- On 31 December, the LLM that now runs on the computer itself answered "not sure" for "Divers" and maintenance
+  (account 615) for "Entretien clim bureau", in Docker. The seven steps have not been repeated with it.
 - With reader A stopped, an invoice was completed by hand. After a restart of every service, nothing was lost.
 
 Not proven yet:
 
-- The real LLM has never been called. Its answers for "Divers" and "Entretien clim bureau" must be checked with the key.
 - Nothing has run on the demo laptop: Docker on Windows, the reading speed and the memory.
 - The three runs were done by a script that never hesitates. Do at least one by hand.

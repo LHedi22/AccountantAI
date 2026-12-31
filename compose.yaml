@@ -98,11 +98,23 @@ services:
     build: { context: ., dockerfile: deploy/interpreter.Dockerfile }
     environment:
       WORKER_DATABASE_URL: postgresql://accountantai_worker:${WORKER_DB_PASSWORD}@db:5432/accountantai
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-    networks: [default, inside] # default is the way to the LLM. It has no access to the uploaded files
+      LLM_URL: http://llm:8119
+    networks: [inside] # it has no access to the uploaded files
     mem_limit: 512m
     restart: unless-stopped
-    depends_on: *after-setup
+    depends_on:
+      <<: *after-setup
+      llm: { condition: service_healthy }
+
+  llm: # a small open model, free and without a key. It has no way out, so no text leaves this computer
+    build: { context: deploy, dockerfile: llm.Dockerfile }
+    healthcheck:
+      test: curl -fs http://127.0.0.1:8119/health
+      interval: 5s
+      timeout: 3s
+      retries: 60
+    networks: [inside]
+    restart: unless-stopped
 
   reader-a:
     build: { context: deploy, dockerfile: reader-a.Dockerfile }
@@ -115,7 +127,7 @@ services:
     restart: unless-stopped
 
 networks:
-  inside: # no way out: uploaded files are opened here, and pages never leave this computer. Only "interpreter" sends text out
+  inside: # no way out: uploaded files are opened here, and nothing in them leaves this computer
     internal: true
 
 volumes:

@@ -12,14 +12,14 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/), star
 
 1. Copy `.env.example` to a new file named `.env`.
 2. In `.env`, set `DEMO_PASSWORD` to a password of your choice, 12 characters or more.
-3. Optional: in `.env`, paste a Claude API key after `ANTHROPIC_API_KEY=`. See [the LLM key](#the-llm-key).
-4. In this folder, run:
+3. In this folder, run:
 
    ```
    docker compose up --build
    ```
 
-5. Open <http://localhost:3000>. The first start downloads about 4 GB, including the 1.8 GB model of reader A.
+4. Open <http://localhost:3000>. The first start downloads about 7 GB, including the 1.8 GB model of reader A
+   and the 3 GB [LLM](#the-llm). No key is needed.
 
 | Demo user | Sees |
 |---|---|
@@ -83,24 +83,33 @@ starts like a formula gets a leading `'`. Opened directly in Excel, a number suc
 
 Recording that a month was filed with the tax office is not in the demo.
 
-## The LLM key
+## The LLM
 
 Most invoices need no LLM: the supplier's past purchases settle the account. For the others, such as "Entretien clim bureau" from a
-supplier who sells and repairs, Claude is asked what the expense is. Without a key, these invoices are held for a person and everything
-else works.
+supplier who sells and repairs, a small open model is asked what the expense is: [Qwen3.5 4B](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (Apache 2.0 licence).
+It is free, needs no key or account, and runs in the `llm` service on this computer. That service has no way out to the internet,
+so no text leaves the computer. If it does not answer, these invoices are held for a person and everything else works.
 
-1. Sign in at <https://platform.claude.com>, add a small credit, and create a key at <https://platform.claude.com/settings/keys>.
-2. Paste it in `.env`, after `ANTHROPIC_API_KEY=`. This file stays on your computer. This repository is public, so never put the key anywhere else.
-3. Run `docker compose up --build` again. Open a held invoice and press "Relancer la lecture".
+An answer counts only if three questions give the same one, the model gives it a probability of at least 95%, and it quotes the description.
+Measured on 31 December 2026 on a 4-core server, on invented texts that no accountant has checked:
 
-To compare the LLM with the correct answers on all 30 invoices (90 calls, about $1):
+| Texts | Right | Not sure, so held | Wrong |
+|---|---|---|---|
+| 30 demo invoices | 13 | 17 | 0 |
+| 129 descriptions used to adjust the question and the 95% limit | 120 | 9 | 0 |
+| 45 descriptions written afterwards | 44 | 1 | 0 |
+
+Before the 95% limit, 6 of the first 159 answers were wrong. No wrong answer in 204 texts does not prove that there will never be one,
+so a person still approves every entry. In the demo, only invoices `10` ("Divers") and `18` ("Entretien clim bureau") need the LLM: the first is held, the second gets account 615.
+One invoice takes 10 to 50 seconds. The model uses about 4 GB of memory, and gives it back after ten quiet minutes.
+
+To run the comparison again (about 25 minutes), start the model on its own, then ask it about every text:
 
 ```
-uv run --env-file .env python -m evaluation.interpreter
+docker build -f deploy/llm.Dockerfile -t llm deploy
+docker run --rm -p 127.0.0.1:8119:8119 llm
+uv run python -m evaluation.interpreter
 ```
-
-Only the product descriptions are sent, with long numbers and email addresses removed. The service is outside Tunisia, so use it with
-invented invoices only.
 
 ## Folders
 
@@ -143,7 +152,7 @@ The tests create their own databases and delete them, so your demo data is not t
 - The queue is the `workflow_job` table. A step saves its result and requests the next one in one transaction.
 - A failed step is tried again after 5, 20 and 60 seconds. Then a person gets the invoice, with "Relancer la lecture" to start over.
 - The account comes from the supplier's past purchases. If they went to several accounts, `interpret` asks the LLM for the nature of each
-  line, three times. All answers must agree and quote the description, and [a table](core/natures.py) turns the nature into an account.
+  line, three times. All answers must agree, be almost certain and quote the description, and [a table](core/natures.py) turns the nature into an account.
 - Tax rates come from the `tax_rule` table, each with its dates and source. Without exactly one approved rate for the date, the invoice is held.
 - A ready invoice gets a row in `proposal`: the entry, the withholding tax to expect, and every rule used. It is never the books.
 - What a person changes goes in `review`, with the value before and after. Approval posts the last entry shown, in `journal_entry`.

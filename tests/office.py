@@ -38,7 +38,7 @@ def down(path):
 def understands(texts, order):
     """Stands in for the LLM, whose own answers are measured by evaluation/interpreter.py."""
     rows = [("maintenance", "Entretien clim") if "Entretien clim" in t else ("not_sure", "") for t in texts]
-    return json.dumps({"lines": [{"line": n, "nature": nature, "quote": q} for n, (nature, q) in enumerate(rows, 1)]})
+    return json.dumps({"lines": [{"line": n, "nature": nature, "quote": q, "certainty": 1.0} for n, (nature, q) in enumerate(rows, 1)]})
 
 
 class Office:

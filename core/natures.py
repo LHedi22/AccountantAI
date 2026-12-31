@@ -11,15 +11,15 @@ NOT_SURE = "not_sure"
 NATURES = {
     "goods": ("607", "finished products bought to be sold again as they are"),
     "raw_materials": ("601", "ingredients or materials that the company turns into what it sells, such as coffee, sugar or flour"),
-    "office_supplies": ("606", "small consumable office items, such as paper, pens or folders"),
+    "office_supplies": ("606", "items used up by office work: paper, pens, folders, ink"),
     "energy": ("606", "electricity, gas, water or fuel"),
     "maintenance": ("615", "upkeep, servicing or repair of equipment, vehicles or premises, including parts used for a repair"),
     "rent": ("613", "rent of premises or equipment"),
-    "professional_fees": ("622", "work of a lawyer, accountant, notary, consultant or other professional"),
+    "professional_fees": ("622", "fees of a lawyer, accountant, notary, architect or consultant"),
     "advertising": ("623", "advertising, posters, brochures or promotion"),
-    "transport": ("624", "transport of goods, and handling that goes with it"),
+    "transport": ("624", "freight: goods carried by truck, ship or plane, with loading and unloading"),
     "travel": ("625", "travel, hotel nights or meals during a business trip"),
-    "postal": ("626", "post, parcels, courier, telephone or internet"),
+    "postal": ("626", "letters and parcels sent by post or courier, telephone or internet"),
 }
 
 

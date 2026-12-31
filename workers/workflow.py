@@ -4,7 +4,7 @@
 
     python -m workers.workflow open read_b check        these steps only
     python -m workers.workflow read_a                   the slow reader, in its own process
-    python -m workers.workflow interpret                the question to the LLM: the only process that uses the internet
+    python -m workers.workflow interpret                the question to the LLM, which runs on this computer
 
 A step saves its result and requests the next one in the same transaction, so a crash loses nothing and repeats nothing.
 A step that fails is tried again three times, later each time. After that a person gets the invoice.
@@ -72,7 +72,7 @@ class Worker:
     def __init__(self, url: str, files: Path, readers: dict[str, Callable[[Path], Reading]],
                  today: Callable[[], date], delays: tuple[int, ...] = DELAYS, interpreter: llm_gateway.Ask | None = None, model: str = ""):
         self.url, self.files, self.readers, self.today, self.delays = url, files, readers, today, delays
-        self.interpreter, self.model = interpreter, model       # None: no key was given
+        self.interpreter, self.model = interpreter, model       # None: this process does not ask the LLM
 
     def connect(self) -> psycopg.Connection:
         return psycopg.connect(self.url, autocommit=True)
@@ -294,11 +294,8 @@ def main(steps: list[str]) -> None:
         readers["read_b"] = reader_b.read
     interpreter, model = None, ""
     if "interpret" in steps:
-        if key := os.environ.get("ANTHROPIC_API_KEY", "").strip():
-            from workers.llm_gateway import claude
-            interpreter, model = claude.connect(key), claude.MODEL
-        else:
-            log.warning("no ANTHROPIC_API_KEY: an expense whose nature is not clear from past purchases is held for a person")
+        from workers.llm_gateway import local
+        interpreter, model = local.ask, local.MODEL
     worker = Worker(os.environ["WORKER_DATABASE_URL"], Path(os.environ.get("FILES_DIR", "/files")), readers,
                     clock(os.environ.get("DEMO_TODAY")), interpreter=interpreter, model=model)
     stop = threading.Event()
