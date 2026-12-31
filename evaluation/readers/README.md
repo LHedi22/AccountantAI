@@ -44,12 +44,23 @@ What reader A gets wrong:
 - It is not an accuracy figure. The pages are invented, clean and in four layouts, and the label rules were adjusted on these same
   pages. Real invoices will have other layouts, stamps, handwriting and Arabic.
 - Arabic is not scored. The only Arabic here is a slogan under some supplier names, and reader A copied it exactly on 2 invoices of 5, reader B on none.
-- Speed on the demo laptop is not measured yet. On a 4-core server without a graphics card, reader A took 20 to 65 seconds a page
-  and reader B 2 seconds. A digital PDF takes reader B almost no time.
+
+## Speed on the demo laptop, 31 December 2026
+
+Windows 11, Ryzen 7 4800H, 16 GB of memory, GTX 1650 Ti with 4 GB, plugged in.
+
+| | PDF | Scan | Photo |
+|---|---|---|---|
+| Reader A | 9.9 s | 10.2 s | 10.8 s |
+| Reader B | 0.0 s | 1.5 s | 1.7 s |
+
+One after the other, that is about 12 seconds for a new scan or photo. This covers the two readers only, not the whole application.
+The application's Docker setup runs reader A on the processor, not the graphics card, so it is slower there.
+Reader A used at most 2.1 GB of graphics memory. On a 4-core server without a graphics card, it took 20 to 65 seconds a page.
 
 ## Measure the speed on the demo laptop
 
-These steps are for Windows PowerShell and have not been tried on the laptop yet. You need [uv](https://docs.astral.sh/uv/), 3 GB of free
+These steps are for Windows PowerShell, and worked on the laptop above. You need [uv](https://docs.astral.sh/uv/), 3 GB of free
 disk, and an up-to-date graphics driver.
 
 1. Install llama.cpp, which can use the graphics card, then close and reopen PowerShell:
@@ -58,7 +69,7 @@ disk, and an up-to-date graphics driver.
    winget install --id ggml.llamacpp --exact
    ```
 
-2. Download the two model files, once:
+2. Download the two model files, once, one after the other. At 400 KB/s this takes over an hour:
 
    ```
    curl.exe -L --create-dirs -o models/reader-a.gguf https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF/resolve/160d75aebaf1c56c6bd3b8b195e14d2a2b9b52a2/PaddleOCR-VL-1.8-GGUF.gguf
@@ -79,6 +90,9 @@ disk, and an up-to-date graphics driver.
    ```
    uv run --group readers python -m evaluation.readers.speed
    ```
+
+   Only the first run after starting the server shows the real speed. The server remembers pages it has read, so later runs take about
+   4 seconds a page.
 
 ## Run the test again
 
