@@ -55,6 +55,7 @@ Windows 11, Ryzen 7 4800H, 16 GB of memory, GTX 1650 Ti with 4 GB, plugged in.
 | Reader B | 0.0 s | 1.5 s | 1.7 s |
 
 One after the other, that is about 12 seconds for a new scan or photo. This covers the two readers only, not the whole application.
+The application's Docker setup runs reader A on the processor, not the graphics card, so it is slower there.
 Reader A used at most 2.1 GB of graphics memory. On a 4-core server without a graphics card, it took 20 to 65 seconds a page.
 
 ## Measure the speed on the demo laptop
