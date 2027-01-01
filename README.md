@@ -8,7 +8,13 @@ client document into this version.
 
 ## Run it on your computer
 
-You need [Docker Desktop](https://www.docker.com/products/docker-desktop/), started.
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/), started, and a computer with 16 GB of memory.
+Docker must be allowed to use 8 GB. On Windows, write this in the file `.wslconfig` in your user folder, then run `wsl --shutdown` and start Docker Desktop again:
+
+```
+[wsl2]
+memory=8GB
+```
 
 1. Copy `.env.example` to a new file named `.env`.
 2. In `.env`, set `DEMO_PASSWORD` to a password of your choice, 12 characters or more.
@@ -101,7 +107,7 @@ Measured on 31 December 2026 on a 4-core server, on invented texts that no accou
 
 Before the 95% limit, 6 of the first 159 answers were wrong. No wrong answer in 204 texts does not prove that there will never be one,
 so a person still approves every entry. In the demo, only invoices `10` ("Divers") and `18` ("Entretien clim bureau") need the LLM: the first is held, the second gets account 615.
-One invoice takes 10 to 50 seconds. The model uses about 4 GB of memory, and gives it back after two quiet minutes.
+One invoice takes 10 to 60 seconds. The model uses about 4 GB of memory, and gives it back after two quiet minutes.
 
 To run the comparison again (about 25 minutes), start the model on its own, then ask it about every text:
 
