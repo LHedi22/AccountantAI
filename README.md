@@ -101,7 +101,7 @@ Measured on 31 December 2026 on a 4-core server, on invented texts that no accou
 
 Before the 95% limit, 6 of the first 159 answers were wrong. No wrong answer in 204 texts does not prove that there will never be one,
 so a person still approves every entry. In the demo, only invoices `10` ("Divers") and `18` ("Entretien clim bureau") need the LLM: the first is held, the second gets account 615.
-One invoice takes 10 to 50 seconds. The model uses about 4 GB of memory, and gives it back after ten quiet minutes.
+One invoice takes 10 to 50 seconds. The model uses about 4 GB of memory, and gives it back after two quiet minutes.
 
 To run the comparison again (about 25 minutes), start the model on its own, then ask it about every text:
 
