@@ -13,8 +13,8 @@ About 30 minutes, on one laptop, with invented invoices only. All file paths sta
    | Démo Services Conseil | `13` to `22` | |
    | Café Démo | `23` to `30`, without `28` | `28.pdf` |
 
-3. Wait until nothing is "En lecture" on the board. This took 33 minutes on a 4-core computer without a graphics card.
-   It is much faster with [the graphics card](README.md#use-the-graphics-card).
+3. Wait until nothing is "En lecture" on the board. This took under 5 minutes on the demo laptop with
+   [the graphics card](README.md#use-the-graphics-card), and 33 minutes on a 4-core computer without one.
 4. Compare the results with [the list](evaluation/demo/README.md).
 5. In Café Démo, approve the six ready invoices and reject `30.jpg` ("Illisible"). December can then be signed during the demo.
 6. Save this state:
@@ -33,7 +33,15 @@ About 30 minutes, on one laptop, with invented invoices only. All file paths sta
 
 ## On the day
 
-Plug the laptop in, turn off sleep, open `deploy/reader-a-gpu.cmd`, start the application, run `reset`, and sign in. Have the backup video ready.
+At least 10 minutes before he arrives:
+
+1. Plug the laptop in, turn off sleep, and close every other program. Memory is tight while the application starts.
+2. Start Docker Desktop, and stop any container there that is not part of `accountantai`.
+3. Open `deploy/reader-a-gpu.cmd`, then run `docker compose up --detach`.
+4. Wait 4 minutes, so that the two models in Docker free their memory. Then run `docker compose run --rm demo reset` and sign in.
+5. Have the backup video ready.
+
+None of the three invoices sent live needs the LLM. Another invoice might: it can take a minute longer, and memory gets tight again.
 
 | Step | Do | Point to |
 |---|---|---|
@@ -47,7 +55,7 @@ Plug the laptop in, turn off sleep, open `deploy/reader-a-gpu.cmd`, start the ap
 
 In step 7, `19` needs a supplier name and an account, `20` and `22` should be rejected, and the other seven can be approved.
 
-Each invoice sent live takes as long as the laptop needs to read one page. Measure this at the rehearsal. If it is over two minutes,
+Each invoice sent live was ready in 6 to 16 seconds on the demo laptop, with the graphics card. If one takes over two minutes,
 show the video for that moment and continue.
 
 ## If something goes wrong
@@ -102,7 +110,14 @@ On 30 December 2026, in Docker on a 4-core Linux server without a graphics card,
   (account 615) for "Entretien clim bureau", in Docker. The seven steps have not been repeated with it.
 - With reader A stopped, an invoice was completed by hand. After a restart of every service, nothing was lost.
 
+On 1 January 2027, on the demo laptop (Windows 11, Ryzen 7 4800H, 16 GB of memory, GTX 1650 Ti), with both real readers and the real LLM:
+
+- The 27 prepared invoices all ended as listed, in 4 min 40 s.
+- The seven steps passed three times: once before the models were set to use less memory, and twice in a row after it.
+- In those last two runs, Windows always had more than 3 GB of memory free. While the application starts it fell to 250 MB for
+  about 2 seconds, and while the LLM answers to 650 MB. Before the change, the lowest was 155 MB.
+
 Not proven yet:
 
-- Nothing has run on the demo laptop: Docker on Windows, the reading speed and the memory.
-- The three runs were done by a script that never hesitates. Do at least one by hand.
+- All runs were done by a script that never hesitates. Do at least one by hand.
+- The backup video was recorded on the Linux server, without an LLM. Record it again on the laptop.
